@@ -1,246 +1,125 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ExpenseMania design system. Quiet surfaces, clear financial semantics, local system fonts. */
 @layer base {
   :root {
-    --background: 43.2 71.43% 93.14%;
-    --foreground: 0 0% 13.33%;
-
-    --card: 42.13 70.15% 86.86%;
-    --card-foreground: 0 0% 13.33%;
-
-    --popover: 43.2 71.43% 93.14%;
-    --popover-foreground: 0 0% 13.33%;
-
-    --primary: 28.84 95.1% 52.35%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 28.84 95.1% 52.35%;
-
-    --secondary: 42.13 70.15% 86.86%;
-    --secondary-foreground: 0 0% 13.33%;
-    --secondary-glow: 42.13 70.15% 86.86%;
-
-    --accent: 28.84 95.1% 52.35%;
-    --accent-foreground: 0 0% 100%;
-
-    --muted: 42.13 70.15% 86.86%;
-    --muted-foreground: 30 12% 39%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-
-    --success: 145 63% 38%;
-    --success-foreground: 0 0% 100%;
-
-    --warning: 38 92% 50%;
-    --border: 32 42% 75%;
-    --input: 43.2 71.43% 93.14%;
-    --ring: 28.84 95.1% 52.35%;
-
-    --radius: 1rem;
-    --glass-bg: 43.2 71.43% 93.14% / 0.68;
-    --glass-border: 28.84 95.1% 52.35% / 0.18;
-    --gradient-primary: linear-gradient(135deg, #FA8111 0%, #ffb35c 54%, #F5E7C6 100%);
-    --gradient-aurora: radial-gradient(circle at 18% 16%, rgb(250 129 17 / 0.20), transparent 34%),
-      radial-gradient(circle at 82% 22%, rgb(245 231 198 / 0.80), transparent 38%),
-      radial-gradient(circle at 58% 86%, rgb(250 129 17 / 0.16), transparent 38%);
-    --gradient-card: linear-gradient(145deg, rgb(255 250 238 / 0.72), rgb(245 231 198 / 0.62));
-    --gradient-text: linear-gradient(135deg, #222222 0%, #FA8111 100%);
-    --shadow-glow-primary: 0 14px 38px rgb(250 129 17 / 0.24), 0 0 42px rgb(250 129 17 / 0.12);
-    --shadow-glow-secondary: 0 18px 48px rgb(245 231 198 / 0.40);
-    --shadow-glow-accent: 0 18px 48px rgb(250 129 17 / 0.18);
-    --shadow-elegant: 0 24px 70px rgb(34 34 34 / 0.12), 0 8px 24px rgb(34 34 34 / 0.08);
+    color-scheme: light;
+    --background: 210 25% 97%; --foreground: 218 32% 15%;
+    --card: 0 0% 100%; --card-foreground: 218 32% 15%;
+    --popover: 0 0% 100%; --popover-foreground: 218 32% 15%;
+    --primary: 174 62% 29%; --primary-foreground: 0 0% 100%; --primary-glow: 174 62% 29%;
+    --secondary: 200 25% 92%; --secondary-foreground: 202 54% 24%; --secondary-glow: 200 25% 92%;
+    --accent: 187 42% 91%; --accent-foreground: 192 61% 22%;
+    --muted: 213 19% 93%; --muted-foreground: 216 14% 39%;
+    --destructive: 4 69% 43%; --destructive-foreground: 0 0% 100%;
+    --success: 157 55% 26%; --success-foreground: 0 0% 100%;
+    --warning: 30 80% 34%; --border: 215 18% 84%; --input: 0 0% 100%; --ring: 202 58% 38%;
+    --radius: .75rem;
+    --glass-bg: 0 0% 100%; --glass-border: 215 18% 84%;
+    --gradient-primary: linear-gradient(hsl(var(--primary)),hsl(var(--primary)));
+    --gradient-aurora: none; --gradient-card: none; --gradient-text: none;
+    --shadow-glow-primary: 0 1px 2px #0f243318; --shadow-glow-secondary: none; --shadow-glow-accent: none;
+    --shadow-elegant: 0 1px 3px #0e20330a;
+    --income: 157 55% 26%; --expense: 8 58% 43%; --nav-bg: #142735; --nav-text:#d7e3e9; --nav-active:#2f4a58; --nav-highlight:#a4e5d5;
   }
-
   .dark {
-    --background: 216 18.07% 16.27%;
-    --foreground: 36.92 37.86% 79.8%;
-
-    --card: 216.92 10.24% 24.9%;
-    --card-foreground: 36.92 37.86% 79.8%;
-
-    --popover: 216.92 10.24% 24.9%;
-    --popover-foreground: 36.92 37.86% 79.8%;
-
-    --primary: 28.84 95.1% 52.35%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 28.84 95.1% 52.35%;
-
-    --secondary: 35.56 11.69% 52.75%;
-    --secondary-foreground: 216 18.07% 16.27%;
-    --secondary-glow: 35.56 11.69% 52.75%;
-
-    --accent: 28.84 95.1% 52.35%;
-    --accent-foreground: 0 0% 100%;
-
-    --muted: 216.92 10.24% 24.9%;
-    --muted-foreground: 35.56 11.69% 52.75%;
-
-    --destructive: 0 70% 58%;
-    --destructive-foreground: 0 0% 100%;
-
-    --success: 145 55% 45%;
-    --success-foreground: 216 18.07% 16.27%;
-
-    --warning: 38 92% 54%;
-    --border: 35.56 11.69% 52.75% / 0.28;
-    --input: 216.92 10.24% 24.9%;
-    --ring: 28.84 95.1% 52.35%;
-
-    --glass-bg: 216.92 10.24% 24.9% / 0.58;
-    --glass-border: 35.56 11.69% 52.75% / 0.18;
-    --gradient-primary: linear-gradient(135deg, #FA8111 0%, #c66a16 54%, #948979 100%);
-    --gradient-aurora: radial-gradient(circle at 16% 14%, rgb(250 129 17 / 0.18), transparent 34%),
-      radial-gradient(circle at 78% 18%, rgb(148 137 121 / 0.16), transparent 36%),
-      radial-gradient(circle at 50% 88%, rgb(250 129 17 / 0.11), transparent 40%);
-    --gradient-card: linear-gradient(145deg, rgb(57 62 70 / 0.72), rgb(34 40 49 / 0.68));
-    --gradient-text: linear-gradient(135deg, #DFD0B8 0%, #FA8111 100%);
-    --shadow-glow-primary: 0 16px 40px rgb(250 129 17 / 0.20), 0 0 48px rgb(250 129 17 / 0.10);
-    --shadow-glow-secondary: 0 18px 48px rgb(148 137 121 / 0.14);
-    --shadow-glow-accent: 0 18px 48px rgb(250 129 17 / 0.16);
-    --shadow-elegant: 0 24px 70px rgb(0 0 0 / 0.26), 0 8px 24px rgb(0 0 0 / 0.20);
+    color-scheme: dark;
+    --background: 214 24% 10%; --foreground: 210 20% 94%;
+    --card: 214 21% 14%; --card-foreground: 210 20% 94%;
+    --popover: 214 21% 17%; --popover-foreground: 210 20% 94%;
+    --primary: 165 48% 74%; --primary-foreground: 193 40% 14%; --primary-glow: 165 48% 74%;
+    --secondary: 213 23% 20%; --secondary-foreground: 211 22% 90%; --secondary-glow: 213 23% 20%;
+    --accent: 191 29% 23%; --accent-foreground: 165 56% 82%;
+    --muted: 214 18% 21%; --muted-foreground: 213 17% 70%;
+    --destructive: 4 73% 66%; --destructive-foreground: 217 35% 12%;
+    --success: 155 54% 67%; --success-foreground: 217 35% 12%; --warning: 35 75% 68%;
+    --border: 213 16% 27%; --input: 214 21% 16%; --ring: 165 48% 74%;
+    --glass-bg: 214 21% 14%; --glass-border: 213 16% 27%;
+    --shadow-glow-primary: none; --shadow-elegant: 0 1px 3px #0002;
+    --income: 155 54% 67%; --expense: 8 71% 66%; --nav-bg:#111c25; --nav-text:#d6dfe4; --nav-active:#2d454c; --nav-highlight:#a4e5d5;
   }
-
-  * {
-    @apply border-border;
-  }
-
-  html,
-  body,
-  #root {
-    min-height: 100%;
-    width: 100%;
-  }
-
-  html {
-    scroll-behavior: smooth;
-  }
-
-  body {
-    margin: 0;
-    background-color: #FAF3E1;
-    background-image: var(--gradient-aurora);
-    background-attachment: fixed;
-    color: hsl(var(--foreground));
-    font-family: "Inter", system-ui, sans-serif;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-    transition: background-color 260ms ease, color 260ms ease;
-    overflow-x: hidden;
-  }
-
-  .dark body {
-    background-color: #222831;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4 {
-    font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
-    letter-spacing: 0;
-  }
-
-  button,
-  a,
-  input,
-  select,
-  textarea {
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  input,
-  select,
-  textarea {
-    min-width: 0;
-  }
-
-  @media (max-width: 640px) {
-    input,
-    select,
-    textarea {
-      font-size: 16px;
-    }
-  }
-
-  ::selection {
-    background: rgb(250 129 17 / 0.30);
-    color: hsl(var(--foreground));
-  }
+  * { @apply border-border; box-sizing:border-box; }
+  html,body,#root{min-height:100%;width:100%}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:hsl(var(--background));color:hsl(var(--foreground));font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+  h1,h2,h3,h4,.font-display{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.025em}
+  button,a,input,select,textarea{-webkit-tap-highlight-color:transparent}
+  button{touch-action:manipulation}
+  input,select,textarea{min-width:0}
+  :where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:2px solid hsl(var(--ring));outline-offset:3px}
+  @media(max-width:640px){input,select,textarea{font-size:16px}}
+  ::selection{background:hsl(var(--primary) / .2)}
 }
-
 @layer components {
-  .glass {
-    background: hsl(var(--glass-bg));
-    border: 1px solid hsl(var(--glass-border));
-    backdrop-filter: blur(22px) saturate(150%);
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
-  }
-
-  .glass-card {
-    background: var(--gradient-card);
-    border: 1px solid hsl(var(--glass-border));
-    box-shadow: var(--shadow-elegant);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-  }
-
-  .text-gradient {
-    background: var(--gradient-text);
-    background-clip: text;
-    color: transparent;
-    -webkit-background-clip: text;
-  }
-
-  .glow-primary {
-    box-shadow: var(--shadow-glow-primary);
-  }
-
-  .glow-secondary {
-    box-shadow: var(--shadow-glow-secondary);
-  }
-
-  .glow-accent {
-    box-shadow: var(--shadow-glow-accent);
-  }
-
-  .premium-input {
-    width: 100%;
-    border-radius: 1rem;
-    border: 1px solid hsl(var(--border));
-    background: hsl(var(--input) / 0.72);
-    color: hsl(var(--foreground));
-    padding: 0.875rem 1rem;
-    font-size: 0.95rem;
-    outline: none;
-    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
-  }
-
-  .premium-input::placeholder {
-    color: hsl(var(--muted-foreground));
-  }
-
-  .premium-input:focus {
-    border-color: hsl(var(--primary) / 0.70);
-    box-shadow: 0 0 0 4px hsl(var(--primary) / 0.16), 0 14px 36px rgb(250 129 17 / 0.10);
-  }
-
-  .shimmer {
-    background: linear-gradient(110deg, transparent 35%, hsl(var(--primary) / 0.18) 50%, transparent 65%);
-    background-size: 200% 100%;
-    animation: shimmer 2.5s infinite;
-  }
+  .glass,.glass-card{background:hsl(var(--card));border:1px solid hsl(var(--border));box-shadow:var(--shadow-elegant);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .glass-card{border-radius:14px!important}
+  .text-gradient{color:hsl(var(--foreground));background:none}
+  .glow-primary,.glow-secondary,.glow-accent{box-shadow:none}
+  .premium-input{width:100%;border-radius:9px;border:1px solid hsl(var(--border));background:hsl(var(--input));color:hsl(var(--foreground));padding:.8rem 1rem;min-height:48px;outline:none;font-size:1rem;transition:border-color 150ms,box-shadow 150ms}
+  .premium-input::placeholder{color:hsl(var(--muted-foreground))}
+  .premium-input:focus{border-color:hsl(var(--ring));box-shadow:0 0 0 3px hsl(var(--ring) / .12)}
+  .premium-input.pl-11{padding-left:2.75rem}.premium-input.pr-12{padding-right:3rem}
+  .finance-shell{--sidebar-width:232px}
+  .finance-sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar-width);padding:28px 15px 18px;flex-direction:column;background:var(--nav-bg);color:var(--nav-text);z-index:40;overflow:auto}
+  .finance-brand{display:flex;align-items:center;gap:10px;margin:0 4px 34px;text-decoration:none}
+  .finance-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:#a4e5d5;color:#142735;flex:none}
+  .finance-brand-name{display:block;color:#f6fafb;font-size:20px;letter-spacing:-.065em;font-weight:750;white-space:nowrap;line-height:1.2}.finance-brand-name>span{color:#a4e5d5}
+  .finance-brand small{font-size:9px;letter-spacing:.11em;color:#aec5ce;font-weight:650}
+  .finance-nav-label{margin:0 10px 10px;font-size:10px;letter-spacing:.12em;font-weight:700;color:#a9c0c9}
+  .finance-nav{display:grid;gap:5px}
+  .finance-nav-link{display:flex;align-items:center;gap:11px;padding:12px 13px;min-height:46px;border-radius:7px;font-size:14px;font-weight:550;color:var(--nav-text);transition:background-color 150ms,color 150ms}
+  .finance-nav-link svg{flex:none}.finance-nav-link:hover{background:#ffffff14}
+  .finance-nav-link.is-active{background:var(--nav-active);color:#f0faf7;box-shadow:inset 3px 0 var(--nav-highlight);font-weight:700}
+  .finance-nav-link:last-child{margin-top:12px;border-top:1px solid #ffffff16}
+  .finance-sidebar-foot{border-top:1px solid #ffffff23;padding:18px 9px 0;display:grid;gap:6px;color:#dbe6ea;font-size:13px;font-weight:600}.finance-sidebar-foot small{font-size:11px;color:#a9c0c9;font-weight:400}
+  .finance-workspace{min-width:0}
+  .finance-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px clamp(16px,3vw,38px);min-height:73px;background:hsl(var(--background));border-bottom:1px solid hsl(var(--border))}
+  .finance-eyebrow{font-size:10px;font-weight:750;letter-spacing:.11em;text-transform:uppercase;color:hsl(var(--muted-foreground));margin-bottom:3px}
+  .finance-page-title{font-size:clamp(19px,2.1vw,26px);font-weight:750;line-height:1.2}
+  .finance-top-actions{display:flex;align-items:center;gap:8px;flex:none}
+  .finance-avatar{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;border:1px solid hsl(var(--border));background:hsl(var(--card));color:hsl(var(--foreground));font-size:14px;font-weight:750}
+  .finance-main{padding:24px clamp(16px,3vw,38px) 100px;max-width:1600px;margin:auto;min-width:0}
+  .finance-mobile-nav{position:fixed;inset:auto 0 0;z-index:39;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px 6px calc(5px + env(safe-area-inset-bottom,0px));gap:3px;background:var(--nav-bg);color:var(--nav-text);border-top:1px solid #ffffff14}
+  .finance-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:7px;min-height:52px;padding:5px 2px;font-size:10px;font-weight:600;line-height:1.1;white-space:nowrap}
+  .finance-tab.is-active{background:var(--nav-active);color:var(--nav-highlight);box-shadow:inset 0 2px var(--nav-highlight)}
+  .finance-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid hsl(var(--border));border-radius:8px;background:hsl(var(--card));color:hsl(var(--foreground));padding:10px 14px;font-size:13px;font-weight:650;transition:background-color 150ms,border-color 150ms,transform 130ms}
+  .finance-btn:hover:not(:disabled){border-color:hsl(var(--ring));background:hsl(var(--muted))}
+  .finance-btn:active:not(:disabled){transform:scale(.985)}
+  .finance-btn.primary{background:hsl(var(--primary));color:hsl(var(--primary-foreground));border-color:hsl(var(--primary))}
+  .finance-btn.primary:hover:not(:disabled){background:hsl(var(--primary));filter:brightness(1.08)}
+  .finance-btn:disabled{opacity:.5;cursor:not-allowed}
+  .finance-panel{min-width:0;background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:14px;padding:20px;box-shadow:var(--shadow-elegant)}
+  .finance-panel-title{font-size:19px;line-height:1.3;font-weight:700;letter-spacing:-.035em}
+  .finance-panel-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  .finance-kpi{background:hsl(var(--card));border:1px solid hsl(var(--border));border-radius:12px;padding:16px;min-width:0;display:grid;gap:8px;box-shadow:var(--shadow-elegant)}
+  .finance-kpi-label{color:hsl(var(--muted-foreground));display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;line-height:1.35}
+  .finance-kpi-value{font-size:clamp(20px,2.25vw,31px);letter-spacing:-.055em;font-weight:750;line-height:1.13;overflow-wrap:anywhere;word-break:normal}
+  .finance-kpi-detail{font-size:11px;color:hsl(var(--muted-foreground));line-height:1.4}
+  .finance-income{color:hsl(var(--income))}.finance-expense{color:hsl(var(--expense))}
+  .finance-empty{border:1px dashed hsl(var(--border));border-radius:10px;padding:22px 14px;text-align:center;color:hsl(var(--muted-foreground));font-size:13px}
+  .finance-error{border-radius:9px;border:1px solid hsl(var(--destructive) / .45);background:hsl(var(--destructive) / .07);padding:14px;color:hsl(var(--foreground));font-size:13px}
+  .finance-fab{bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
 }
-
-@keyframes shimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
-}
+@media(min-width:1024px){.finance-workspace{padding-left:var(--sidebar-width)}.finance-main{padding-bottom:36px}.finance-mobile-nav{display:none!important}}
+@media(max-width:640px){.finance-topbar{min-height:62px;padding:10px 13px;gap:7px}.finance-page-title{font-size:19px}.finance-eyebrow{font-size:9px;letter-spacing:.06em}.finance-main{padding:15px 12px calc(86px + env(safe-area-inset-bottom,0px))}.finance-top-actions{gap:5px}.finance-avatar{width:38px;height:38px}.finance-theme{min-width:38px}.finance-panel{padding:14px;border-radius:11px}.finance-panel-header{margin-bottom:12px}.finance-panel-title{font-size:18px}.finance-kpi{padding:12px;gap:7px}.finance-kpi-value{font-size:clamp(20px,5.8vw,28px)}.finance-kpi-label{font-size:11px}.finance-kpi-detail{font-size:10px}.finance-btn{padding:10px;min-height:44px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.overview-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}
+.overview-intro h2{font-size:clamp(23px,2.5vw,32px);font-weight:750;line-height:1.15;letter-spacing:-.04em}
+.overview-intro p{font-size:13px;color:hsl(var(--muted-foreground));margin-top:5px}
+.overview-period{display:flex;align-items:center;gap:4px;flex:none;white-space:nowrap}
+.finance-btn.icon-only{padding:0;width:42px}
+.finance-month-label{position:relative;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;border:1px solid hsl(var(--border));background:hsl(var(--card));min-height:44px;border-radius:8px;padding:0 10px;overflow:hidden}
+.finance-month-label input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.overview-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.overview-actions{display:flex;align-items:center;gap:9px;margin:16px 0 20px;flex-wrap:wrap}
+.overview-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;align-items:start}
+.finance-text-link{color:hsl(var(--primary));font-size:12px;font-weight:700;white-space:nowrap;text-decoration:none}
+.finance-text-link:hover{text-decoration:underline}
+.finance-kpi-value{font-variant-numeric:tabular-nums}
+.finance-avatar{overflow:hidden}
+.finance-expense-row button{min-height:36px;min-width:36px}
+@media(max-width:1100px){.overview-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.overview-grid{grid-template-columns:minmax(0,1fr)}.overview-category{grid-row:1}.overview-recent{grid-row:2}.overview-intro{flex-direction:column;align-items:stretch;gap:14px}.overview-intro h2{font-size:24px}.overview-period{justify-content:space-between}.finance-month-label{justify-content:center;flex:1}.overview-kpis{gap:8px}.overview-featured{grid-column:1/-1;padding:16px!important}.overview-featured .finance-kpi-value{font-size:clamp(32px,9vw,42px)}.overview-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}.overview-kpis .finance-kpi:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}.overview-kpis .finance-kpi:last-child .finance-kpi-value{font-size:18px}.overview-kpis .finance-kpi:last-child .finance-kpi-detail{width:100%}}
+@media(max-width:360px){.overview-intro p{font-size:12px}.finance-page-title{font-size:17px}.finance-main{padding-left:10px;padding-right:10px}}

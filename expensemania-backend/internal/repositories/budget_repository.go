@@ -91,3 +91,9 @@ func (r *BudgetRepository) Delete(ctx context.Context, userID, id primitive.Obje
 	}
 	return result.DeletedCount, nil
 }
+
+func (r *BudgetRepository) FindByID(ctx context.Context, userID, id primitive.ObjectID) (models.Budget, error) {
+	var out models.Budget
+	err := r.col.FindOne(ctx, bson.M{"_id": id, "userId": userID}).Decode(&out)
+	return out, err
+}

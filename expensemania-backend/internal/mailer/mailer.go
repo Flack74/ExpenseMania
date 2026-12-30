@@ -3,43 +3,73 @@ package mailer
 import (
 	"bytes"
 	"crypto/tls"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"mime"
 	"net"
+	"net/http"
 	"net/mail"
 	"net/smtp"
 	"strings"
+	"time"
 
 	"expensemania-backend/internal/config"
 )
 
 type Mailer struct {
-	host     string
-	port     int
-	username string
-	password string
-	from     string
+	host          string
+	port          int
+	username      string
+	password      string
+	from          string
+	requireTLS    bool
+	brevoAPIKey   string
+	brevoEndpoint string
+	brevoFrom     string
+	httpClient    *http.Client
 }
 
 func New(cfg config.Config) *Mailer {
+	brevoFrom := strings.TrimSpace(cfg.MailFrom)
+	if brevoFrom == "" {
+		brevoFrom = cfg.SMTPFrom
+	}
 	return &Mailer{
-		host:     cfg.SMTPHost,
-		port:     cfg.SMTPPort,
-		username: cfg.SMTPUsername,
-		password: cfg.SMTPPassword,
-		from:     cfg.SMTPFrom,
+		host:          cfg.SMTPHost,
+		port:          cfg.SMTPPort,
+		username:      cfg.SMTPUsername,
+		password:      cfg.SMTPPassword,
+		from:          cfg.SMTPFrom,
+		requireTLS:    cfg.IsProduction(),
+		brevoAPIKey:   strings.TrimSpace(cfg.BrevoAPIKey),
+		brevoFrom:     brevoFrom,
+		brevoEndpoint: "https://api.brevo.com/v3/smtp/email",
+		httpClient:    &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }
 
+func (m *Mailer) Configured() bool {
+	if m.brevoAPIKey != "" {
+		_, err := mail.ParseAddress(m.brevoFrom)
+		return err == nil
+	}
+	_, err := mail.ParseAddress(m.from)
+	return strings.TrimSpace(m.host) != "" && m.port > 0 && err == nil
+}
+
 func (m *Mailer) SendPasswordReset(to, resetURL string) error {
-	if strings.TrimSpace(m.host) == "" || m.port == 0 || strings.TrimSpace(m.from) == "" {
-		return fmt.Errorf("smtp is not configured")
+	if !m.Configured() {
+		return errors.New("password reset email is not configured")
 	}
 	subject := "Reset your ExpenseMania password"
 	body, err := renderPasswordReset(resetURL)
 	if err != nil {
 		return err
+	}
+	if m.brevoAPIKey != "" {
+		return m.sendBrevo(to, subject, body)
 	}
 	return m.sendHTML(to, subject, body)
 }
@@ -83,11 +113,12 @@ func (m *Mailer) sendHTML(to, subject, htmlBody string) error {
 }
 
 func (m *Mailer) sendTLS(addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
-	conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12})
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", addr, &tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12})
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
 	client, err := smtp.NewClient(conn, m.host)
 	if err != nil {
 		return err
@@ -120,11 +151,12 @@ func (m *Mailer) sendTLS(addr string, auth smtp.Auth, from string, to []string, 
 }
 
 func (m *Mailer) sendSTARTTLS(addr string, auth smtp.Auth, from string, to []string, msg []byte) error {
-	conn, err := net.Dial("tcp", addr)
+	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
 	client, err := smtp.NewClient(conn, m.host)
 	if err != nil {
 		return err
@@ -134,6 +166,8 @@ func (m *Mailer) sendSTARTTLS(addr string, auth smtp.Auth, from string, to []str
 		if err := client.StartTLS(&tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}); err != nil {
 			return err
 		}
+	} else if m.requireTLS {
+		return fmt.Errorf("SMTP server does not support STARTTLS")
 	}
 	if auth != nil {
 		if err := client.Auth(auth); err != nil {
@@ -203,4 +237,55 @@ func renderPasswordReset(resetURL string) (string, error) {
 		ResetURL string
 	}{ResetURL: resetURL})
 	return buf.String(), err
+}
+
+// Brevo accepts transactional mail over HTTPS, including on hosts without
+// outbound SMTP. Never expose the provider response body, API key, recipient,
+// or password reset URL in errors or logs; a failed request is not retried
+// automatically because the provider may have accepted it.
+func (m *Mailer) sendBrevo(to, subject, htmlBody string) error {
+	genericErr := errors.New("password reset email delivery failed")
+	fromAddr, err := mail.ParseAddress(m.brevoFrom)
+	if err != nil {
+		return genericErr
+	}
+	toAddr, err := mail.ParseAddress(to)
+	if err != nil {
+		return genericErr
+	}
+	type address struct {
+		Email string `json:"email"`
+		Name  string `json:"name,omitempty"`
+	}
+	payload := struct {
+		Sender      address   `json:"sender"`
+		To          []address `json:"to"`
+		Subject     string    `json:"subject"`
+		HTMLContent string    `json:"htmlContent"`
+	}{
+		Sender:      address{Email: fromAddr.Address, Name: fromAddr.Name},
+		To:          []address{{Email: toAddr.Address, Name: toAddr.Name}},
+		Subject:     subject,
+		HTMLContent: htmlBody,
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return genericErr
+	}
+	req, err := http.NewRequest(http.MethodPost, m.brevoEndpoint, bytes.NewReader(body))
+	if err != nil {
+		return genericErr
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("api-key", m.brevoAPIKey)
+	response, err := m.httpClient.Do(req)
+	if err != nil {
+		return genericErr
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		return genericErr
+	}
+	return nil
 }

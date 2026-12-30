@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -35,7 +36,13 @@ func (s *IncomeService) Create(ctx context.Context, userID primitive.ObjectID, r
 	if currency == "" {
 		currency = s.cfg.DefaultCurrency
 	}
+	if err := utils.ValidateMoneyAmount(req.Amount, currency); err != nil {
+		return types.IncomeResponse{}, utils.BadRequest(err.Error(), nil)
+	}
 	exchangeRate := req.ExchangeRate
+	if math.IsNaN(exchangeRate) || math.IsInf(exchangeRate, 0) {
+		return types.IncomeResponse{}, utils.BadRequest("Invalid exchange rate", nil)
+	}
 	if exchangeRate <= 0 {
 		exchangeRate = 1
 	}
@@ -43,6 +50,7 @@ func (s *IncomeService) Create(ctx context.Context, userID primitive.ObjectID, r
 	income := models.Income{
 		UserID:       userID,
 		Amount:       req.Amount,
+		Kind:         models.TransactionKind(req.Kind, "income"),
 		Source:       utils.CleanString(req.Source),
 		Category:     utils.CleanString(req.Category),
 		Note:         utils.CleanString(req.Note),
@@ -89,7 +97,38 @@ func (s *IncomeService) Get(ctx context.Context, userID, id primitive.ObjectID) 
 }
 
 func (s *IncomeService) Update(ctx context.Context, userID, id primitive.ObjectID, req types.IncomeUpdateRequest) (types.IncomeResponse, error) {
+	if req.Amount != nil || req.Currency != nil {
+		current, err := s.income.FindByID(ctx, userID, id)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return types.IncomeResponse{}, utils.NotFound("Income")
+		}
+		if err != nil {
+			return types.IncomeResponse{}, err
+		}
+		amount, currency := current.Amount, current.Currency
+		if currency == "" {
+			currency = s.cfg.DefaultCurrency
+		}
+		previousCurrency := currency
+		if req.Amount != nil {
+			amount = *req.Amount
+		}
+		if req.Currency != nil {
+			currency = strings.ToUpper(strings.TrimSpace(*req.Currency))
+			if currency == "" {
+				currency = s.cfg.DefaultCurrency
+			}
+		}
+		if amount != current.Amount || currency != previousCurrency {
+			if err := utils.ValidateMoneyAmount(amount, currency); err != nil {
+				return types.IncomeResponse{}, utils.BadRequest(err.Error(), nil)
+			}
+		}
+	}
 	update := bson.M{}
+	if req.Kind != nil {
+		update["kind"] = models.TransactionKind(*req.Kind, "income")
+	}
 	if req.Amount != nil {
 		update["amount"] = *req.Amount
 	}
@@ -110,9 +149,16 @@ func (s *IncomeService) Update(ctx context.Context, userID, id primitive.ObjectI
 		update["date"] = date
 	}
 	if req.Currency != nil {
-		update["currency"] = strings.ToUpper(strings.TrimSpace(*req.Currency))
+		currency := strings.ToUpper(strings.TrimSpace(*req.Currency))
+		if currency == "" {
+			currency = s.cfg.DefaultCurrency
+		}
+		update["currency"] = currency
 	}
 	if req.ExchangeRate != nil {
+		if math.IsNaN(*req.ExchangeRate) || math.IsInf(*req.ExchangeRate, 0) {
+			return types.IncomeResponse{}, utils.BadRequest("Invalid exchange rate", nil)
+		}
 		update["exchangeRate"] = *req.ExchangeRate
 	}
 	if req.Tags != nil {

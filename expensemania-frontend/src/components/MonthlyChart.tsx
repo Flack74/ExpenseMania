@@ -1,88 +1,16 @@
-import { ResponsiveContainer, ComposedChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend, Line } from "recharts";
-import type { Expense, Income } from "@/lib/types";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from "recharts";
+import type { TrendPoint } from "@/lib/types";
 import { formatCurrency } from "@/lib/categories";
-
-export function MonthlyChart({
-  expenses,
-  income = [],
-  monthDate,
-  currency = "INR",
-}: {
-  expenses: Expense[];
-  income?: Income[];
-  monthDate: Date;
-  currency?: string;
-}) {
-  const year = monthDate.getFullYear();
-  const month = monthDate.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-
-  const data = Array.from({ length: daysInMonth }, (_, i) => ({
-    day: i + 1,
-    expense: 0,
-    income: 0,
-    net: 0,
-  }));
-
-  for (const e of expenses) {
-    const d = new Date(e.date);
-    if (d.getFullYear() === year && d.getMonth() === month) {
-      data[d.getDate() - 1].expense += e.amount;
-    }
-  }
-  for (const item of income) {
-    const d = new Date(item.date);
-    if (d.getFullYear() === year && d.getMonth() === month) {
-      data[d.getDate() - 1].income += item.amount;
-    }
-  }
-  for (const point of data) point.net = point.income - point.expense;
-
-  return (
-    <div className="h-52 w-full sm:h-56">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 8, right: 2, left: -24, bottom: 0 }}>
-          <defs>
-            <linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.95} />
-              <stop offset="100%" stopColor="hsl(var(--secondary))" stopOpacity={0.85} />
-            </linearGradient>
-            <linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="hsl(var(--success))" stopOpacity={0.9} />
-              <stop offset="100%" stopColor="hsl(var(--success))" stopOpacity={0.45} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-          <XAxis
-            dataKey="day"
-            tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            interval={Math.floor(daysInMonth / 8)}
-          />
-          <YAxis
-            tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            width={40}
-          />
-          <Tooltip
-            cursor={{ fill: "hsl(var(--primary) / 0.08)" }}
-            contentStyle={{
-              background: "hsl(var(--popover))",
-              border: "1px solid hsl(var(--border))",
-              borderRadius: 12,
-              fontSize: 12,
-            }}
-            formatter={(v: number, name: string) => [formatCurrency(v, currency), name === "expense" ? "Expense" : name === "income" ? "Income" : "Net"]}
-            labelFormatter={(d) => `Day ${d}`}
-          />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="expense" fill="url(#expenseFill)" radius={[6, 6, 2, 2]} />
-          <Bar dataKey="income" fill="url(#incomeFill)" radius={[6, 6, 2, 2]} />
-          <Line type="monotone" dataKey="net" stroke="hsl(var(--foreground))" dot={false} strokeWidth={2} />
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
-  );
+export function MonthlyChart({trend,month,currency="INR"}:{trend:TrendPoint[];month:string;currency?:string}){
+ const [year,m]=month.split("-").map(Number);
+ const days=new Date(Date.UTC(year,m,0)).getUTCDate();
+ const data=Array.from({length:days},(_,i)=>{const day=i+1;const p=trend.find(t=>t.period===month+"-"+String(day).padStart(2,"0"));return {day,expense:p?.expense??0,income:p?.income??0};});
+ return <div className="h-56 w-full" role="img" aria-label="Daily recorded income and expenses for the selected month">
+  <ResponsiveContainer width="100%" height="100%"><BarChart data={data} margin={{top:6,right:3,left:-7,bottom:0}}>
+   <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false}/>
+   <XAxis dataKey="day" tick={{fill:"hsl(var(--muted-foreground))",fontSize:11}} tickLine={false} axisLine={false} interval={Math.floor(days/7)}/>
+   <YAxis width={45} tick={{fill:"hsl(var(--muted-foreground))",fontSize:10}} tickLine={false} axisLine={false} tickFormatter={n=>Intl.NumberFormat("en",{notation:"compact"}).format(n)}/>
+   <Tooltip cursor={{fill:"hsl(var(--muted))"}} contentStyle={{background:"hsl(var(--popover))",border:"1px solid hsl(var(--border))",borderRadius:8,fontSize:12}} formatter={(v:number,n:string)=>[formatCurrency(v,currency),n==="expense"?"Expense":"Income"]} labelFormatter={d=>`Day ${d}`}/>
+   <Legend wrapperStyle={{fontSize:12}}/><Bar name="Income" dataKey="income" fill="hsl(var(--income))" radius={[3,3,0,0]} isAnimationActive={false}/><Bar name="Expenses" dataKey="expense" fill="hsl(var(--expense))" radius={[3,3,0,0]} isAnimationActive={false}/>
+  </BarChart></ResponsiveContainer></div>;
 }

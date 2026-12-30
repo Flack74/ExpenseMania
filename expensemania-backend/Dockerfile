@@ -1,4 +1,4 @@
-FROM golang:1.22-alpine AS build
+FROM golang:1.27-alpine AS build
 
 WORKDIR /src
 
@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -ldflags="-s -w" \
     -o /out/expensemania-api ./cmd/api
 
-FROM alpine:3.20
+FROM alpine:3.23
 
 RUN apk add --no-cache ca-certificates tzdata wget && \
     addgroup -S -g 10001 expensemania && \
@@ -31,6 +31,6 @@ USER expensemania
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-CMD wget -qO- http://127.0.0.1:8080/health || exit 1
+CMD wget -qO- http://127.0.0.1:${PORT:-8080}/health || exit 1
 
 CMD ["/app/expensemania-api"]

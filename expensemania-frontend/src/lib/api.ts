@@ -8,6 +8,7 @@ import type {
   Income,
   PaginatedExpenses,
   PaginatedIncome,
+  RecurringExpense,
   User,
 } from "@/lib/types";
 
@@ -18,12 +19,13 @@ type AuthResponse = {
   accessTokenExpiresAt?: string;
 };
 
-const API_ORIGIN = (import.meta.env.VITE_API_URL || "http://localhost:8080").replace(/\/$/, "");
+const API_ORIGIN = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8080" : "")).replace(/\/$/, "");
 const API_PREFIX = "/api/v1";
 
 const client = axios.create({
   baseURL: `${API_ORIGIN}${API_PREFIX}`,
   withCredentials: true,
+  timeout: 75000,
   headers: {
     "Content-Type": "application/json",
   },
@@ -42,6 +44,8 @@ export type ExpenseListParams = {
   search?: string;
   sortBy?: string;
   sortOrder?: "asc" | "desc";
+  timezone?: string;
+  merchant?:string; paymentMethod?:string; tags?:string;
 };
 
 export type IncomeListParams = ExpenseListParams & {
@@ -76,28 +80,31 @@ client.interceptors.response.use(
   },
 );
 
+export class ApiError extends Error { constructor(message:string, public status?:number) { super(message); this.name="ApiError"; } }
 function toApiError(error: AxiosError) {
   const data = error.response?.data;
   if (data && typeof data === "object" && "error" in data) {
-    return new Error(String((data as { error: unknown }).error));
+    return new ApiError(String((data as { error: unknown }).error), error.response?.status);
   }
-  if (error.message) return new Error(error.message);
-  return new Error("Request failed");
+  if (error.message) return new ApiError(error.message, error.response?.status);
+  return new ApiError("Request failed", error.response?.status);
 }
 
 export const api = {
-  async register(payload: { email: string; password: string; name?: string }) {
+  async register(payload: { email: string; password: string; name?: string; currencyPreference?:string; timezone?:string }) {
     const { data } = await client.post<AuthResponse>("/auth/register", {
       email: payload.email,
       password: payload.password,
       name: payload.name,
       username: payload.name,
+      currencyPreference: payload.currencyPreference,
+      timezone: payload.timezone,
     });
     return data;
   },
 
-  async signup(email: string, password: string, name?: string) {
-    return api.register({ email, password, name });
+  async signup(email: string, password: string, name?: string, preferences?:{currencyPreference:string;timezone:string}) {
+    return api.register({ email, password, name, ...preferences });
   },
 
   async login(email: string, password: string) {
@@ -106,11 +113,7 @@ export const api = {
   },
 
   async logout() {
-    try {
-      await client.post("/auth/logout", {});
-    } catch {
-      return;
-    }
+    await client.post("/auth/logout", {});
   },
 
   async me() {
@@ -133,6 +136,18 @@ export const api = {
     return data.user;
   },
 
+  async deleteAccount(password:string) {
+    const {data}=await client.delete<{deleted:boolean}>("/user/account",{data:{password}});
+    return data;
+  },
+  async merchantSuggestions(search:string) {
+    const {data}=await client.get<{merchants:{merchant:string;category:string;count:number}[]}>("/expenses/merchants",{params:{search}});
+    return data.merchants||[];
+  },
+  async duplicateExpenses(params:{amount:number;date:string;currency:string;merchant?:string;excludeId?:string;timezone?:string}) {
+    const {data}=await client.get<{matches:Expense[]}>("/expenses/duplicates",{params:cleanParams(params)});
+    return data.matches||[];
+  },
   async listExpenses(params?: ExpenseListParams): Promise<Expense[]> {
     const { data } = await client.get<{ expenses: Expense[] }>("/expenses", { params: cleanParams(params) });
     return data.expenses ?? [];
@@ -149,13 +164,14 @@ export const api = {
     note?: string;
     date?: string;
     isRecurring?: boolean;
-  }): Promise<Expense> {
-    const { data } = await client.post<{ expense: Expense }>("/expenses", payload);
+    merchant?: string; paymentMethod?: string; tags?: string[]; currency?: string; kind?: "expense"|"transfer";
+  }, timezone?:string): Promise<Expense> {
+    const { data } = await client.post<{ expense: Expense }>("/expenses", payload,{params:{timezone}});
     return data.expense;
   },
 
-  async updateExpense(id: string, payload: Partial<Expense>): Promise<Expense> {
-    const { data } = await client.put<{ expense: Expense }>(`/expenses/${encodeURIComponent(id)}`, payload);
+  async updateExpense(id: string, payload: Partial<Expense>, timezone?:string): Promise<Expense> {
+    const { data } = await client.put<{ expense: Expense }>(`/expenses/${encodeURIComponent(id)}`, payload,{params:{timezone}});
     return data.expense;
   },
 
@@ -169,12 +185,12 @@ export const api = {
     return data;
   },
 
-  async monthlyAnalytics(params?: { year?: number; month?: number }): Promise<AnalyticsSummary> {
+  async monthlyAnalytics(params?: { year?: number; month?: number; timezone?: string; currency?:string }): Promise<AnalyticsSummary> {
     const { data } = await client.get<AnalyticsSummary>("/analytics/monthly", { params: cleanParams(params) });
     return data;
   },
 
-  async yearlyAnalytics(params?: { year?: number }): Promise<AnalyticsSummary> {
+  async yearlyAnalytics(params?: { year?: number; timezone?: string; currency?:string }): Promise<AnalyticsSummary> {
     const { data } = await client.get<AnalyticsSummary>("/analytics/yearly", { params: cleanParams(params) });
     return data;
   },
@@ -191,13 +207,14 @@ export const api = {
     note?: string;
     date?: string;
     isRecurring?: boolean;
-  }): Promise<Income> {
-    const { data } = await client.post<{ income: Income }>("/income", payload);
+    tags?: string[]; currency?: string; kind?: "income"|"refund"|"reimbursement"|"transfer";
+  }, timezone?:string): Promise<Income> {
+    const { data } = await client.post<{ income: Income }>("/income", payload,{params:{timezone}});
     return data.income;
   },
 
-  async updateIncome(id: string, payload: Partial<Income>): Promise<Income> {
-    const { data } = await client.put<{ income: Income }>(`/income/${encodeURIComponent(id)}`, payload);
+  async updateIncome(id: string, payload: Partial<Income>, timezone?:string): Promise<Income> {
+    const { data } = await client.put<{ income: Income }>(`/income/${encodeURIComponent(id)}`, payload,{params:{timezone}});
     return data.income;
   },
 
@@ -231,6 +248,20 @@ export const api = {
     return data.deleted;
   },
 
+  async listRecurring(timezone:string) {
+    const {data}=await client.get<{recurringExpenses:RecurringExpense[]}>("/recurring-expenses",{params:{timezone,activeOnly:false}});return data.recurringExpenses||[];
+  },
+  async saveRecurring(payload:Omit<RecurringExpense,"id"|"nextRunAt"|"paidOccurrences">,timezone:string,id?:string){
+    const url="/recurring-expenses"+(id?"/"+encodeURIComponent(id):"");
+    const {data}=await client.request<{recurringExpense:RecurringExpense}>({url,method:id?"PUT":"POST",data:payload,params:{timezone}});
+    return data.recurringExpense;
+  },
+  async markRecurringPaid(id:string,dueAt:string,timezone:string,expenseId?:string){
+    const {data}=await client.post<{recurringExpense:RecurringExpense}>(`/recurring-expenses/${encodeURIComponent(id)}/paid`,{dueAt,expenseId},{params:{timezone}});return data.recurringExpense;
+  },
+  async deleteRecurring(id:string){
+    await client.delete(`/recurring-expenses/${encodeURIComponent(id)}`);
+  },
   async listBudgets(): Promise<Budget[]> {
     const { data } = await client.get<{ budgets: Budget[] }>("/budgets");
     return data.budgets ?? [];

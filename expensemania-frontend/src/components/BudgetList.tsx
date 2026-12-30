@@ -1,4 +1,4 @@
-import type { Budget, Category, Expense } from "@/lib/types";
+import type { AnalyticsSummary, Budget, Category, Expense } from "@/lib/types";
 import { activeBudgetsForMonth, computeProgress, TOTAL_CATEGORY } from "@/lib/budgets";
 import { categoryStyle, formatCurrency, getCategory } from "@/lib/categories";
 import { AlertTriangle, Pencil, Plus, Repeat, Target } from "lucide-react";
@@ -6,6 +6,7 @@ import { AlertTriangle, Pencil, Plus, Repeat, Target } from "lucide-react";
 export function BudgetList({
   budgets,
   expenses,
+  summary,
   monthKey,
   onAdd,
   onEdit,
@@ -14,6 +15,7 @@ export function BudgetList({
 }: {
   budgets: Budget[];
   expenses: Expense[];
+  summary?: AnalyticsSummary;
   monthKey: string;
   onAdd: () => void;
   onEdit: (b: Budget) => void;
@@ -21,7 +23,13 @@ export function BudgetList({
   categories?: Category[];
 }) {
   const active = activeBudgetsForMonth(budgets, monthKey);
-  const progress = active.map((b) => computeProgress(b, expenses, monthKey));
+  const progress = active.map((b) => {
+    if(!summary) return computeProgress(b,expenses,monthKey);
+    const spent=b.category===TOTAL_CATEGORY?summary.expenseTotal:summary.categoryBreakdown.find(c=>c.category===b.category)?.total??0;
+    const pct=b.amount>0?spent/b.amount:0;
+    const status: "over"|"warn"|"ok"=pct>=1?"over":pct>=(b.alertThreshold??.8)?"warn":"ok";
+    return {budget:b,spent,remaining:b.amount-spent,pct,status};
+  });
 
   // Sort: total first, then highest pct
   progress.sort((a, b) => {
@@ -62,7 +70,7 @@ export function BudgetList({
             const cat = isTotal
               ? { label: "Overall", emoji: "💎", hue: 260 }
               : getCategory(p.budget.category, categories, "expense");
-            const pct = Math.min(100, p.pct * 100);
+            const pct = Math.max(0,Math.min(100, p.pct * 100));
             const barColor =
               p.status === "over"
                 ? "from-destructive to-destructive"
@@ -99,7 +107,7 @@ export function BudgetList({
                   <button
                     aria-label="Edit budget"
                     onClick={() => onEdit(p.budget)}
-                    className="rounded-lg p-1.5 text-muted-foreground opacity-100 hover:bg-primary/15 hover:text-primary sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"
+                    className="rounded-lg p-1.5 text-muted-foreground opacity-100 hover:bg-primary/15 hover:text-primary "
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>

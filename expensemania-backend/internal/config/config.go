@@ -2,6 +2,8 @@ package config
 
 import (
 	"bufio"
+	"errors"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -24,11 +26,14 @@ type Config struct {
 	DefaultCurrency    string
 	DefaultTimezone    string
 	CookieSecure       bool
+	CookieCrossSite    bool
 	SMTPHost           string
 	SMTPPort           int
 	SMTPUsername       string
 	SMTPPassword       string
 	SMTPFrom           string
+	BrevoAPIKey        string
+	MailFrom           string
 	RedisURL           string
 }
 
@@ -45,18 +50,21 @@ func Load() Config {
 		JWTRefreshSecret:   getEnv("JWT_REFRESH_SECRET", jwtSecret),
 		AccessTokenTTL:     getDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
 		RefreshTokenTTL:    getDuration("REFRESH_TOKEN_TTL", 30*24*time.Hour),
-		FrontendURL:        strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:5173"), "/"),
-		CORSAllowedOrigins: getCSV("CORS_ALLOWED_ORIGINS", "http://localhost:8080,http://localhost:5173,https://*.vercel.app"),
+		FrontendURL:        strings.TrimRight(getEnv("FRONTEND_URL", getEnv("RENDER_EXTERNAL_URL", "http://localhost:5173")), "/"),
+		CORSAllowedOrigins: getCSV("CORS_ALLOWED_ORIGINS", ""),
 		RateLimitMax:       getInt("RATE_LIMIT_MAX", 120),
 		RateLimitWindow:    getDuration("RATE_LIMIT_WINDOW", time.Minute),
 		DefaultCurrency:    strings.ToUpper(getEnv("DEFAULT_CURRENCY", "INR")),
 		DefaultTimezone:    getEnv("DEFAULT_TIMEZONE", "Asia/Kolkata"),
 		CookieSecure:       getBool("COOKIE_SECURE", strings.EqualFold(appEnv, "production")),
+		CookieCrossSite:    getBool("COOKIE_CROSS_SITE", os.Getenv("FRONTEND_DIR") == ""),
 		SMTPHost:           getEnv("SMTP_HOST", ""),
 		SMTPPort:           getInt("SMTP_PORT", 587),
 		SMTPUsername:       getEnv("SMTP_USERNAME", ""),
 		SMTPPassword:       getEnv("SMTP_PASSWORD", ""),
 		SMTPFrom:           getEnv("SMTP_FROM", ""),
+		BrevoAPIKey:        getEnv("BREVO_API_KEY", ""),
+		MailFrom:           getEnv("MAIL_FROM", ""),
 		RedisURL:           getEnv("REDIS_URL", ""),
 	}
 }
@@ -142,4 +150,24 @@ func loadDotEnv(path string) {
 		}
 		_ = os.Setenv(key, value)
 	}
+}
+
+// Production must not fall back to publicly-known development credentials.
+func (c Config) Validate() error {
+	if !c.IsProduction() {
+		return nil
+	}
+	for _, secret := range []string{c.JWTAccessSecret, c.JWTRefreshSecret} {
+		if len(secret) < 32 || secret == "dev-insecure-secret-change-me" {
+			return errors.New("production requires strong JWT secrets of at least 32 bytes")
+		}
+	}
+	if !c.CookieSecure {
+		return errors.New("production requires secure cookies")
+	}
+	origin, err := url.Parse(c.FrontendURL)
+	if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || (origin.Path != "" && origin.Path != "/") || origin.RawQuery != "" || origin.Fragment != "" {
+		return errors.New("production requires an exact HTTPS frontend origin")
+	}
+	return nil
 }

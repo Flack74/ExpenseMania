@@ -27,16 +27,16 @@ export function IncomeRow({
         <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
           <p className="truncate font-medium">{income.source || category.label}</p>
           <p className="break-words font-display text-sm font-semibold tabular-nums text-success sm:text-base">
-            {formatCurrency(income.amount, currency)}
+            {formatCurrency(income.amount, income.currency||currency)}
           </p>
         </div>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>{category.label}</span>
+          <span>{income.kind==="refund"?"Refund":income.kind==="reimbursement"?"Reimbursement":income.kind==="transfer"?"Transfer":category.label}</span>
           <span>{date}</span>
         </div>
         {income.note && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{income.note}</p>}
       </div>
-      <div className="flex shrink-0 flex-col items-center gap-1 opacity-100 sm:flex-row sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+      <div className="flex shrink-0 flex-col items-center gap-1 opacity-100 sm:flex-row ">
         <button
           aria-label="Edit income"
           onClick={() => onEdit(income)}

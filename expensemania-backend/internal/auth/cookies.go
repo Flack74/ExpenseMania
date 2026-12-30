@@ -20,6 +20,10 @@ func SetTokenCookies(c *fiber.Ctx, cfg config.Config, accessToken, refreshToken 
 
 func ClearTokenCookies(c *fiber.Ctx, cfg config.Config) {
 	expired := time.Now().Add(-time.Hour)
+	sameSite := fiber.CookieSameSiteLaxMode
+	if cfg.CookieSecure && cfg.CookieCrossSite {
+		sameSite = fiber.CookieSameSiteNoneMode
+	}
 	for _, name := range []string{AccessCookieName, RefreshCookieName} {
 		c.Cookie(&fiber.Cookie{
 			Name:     name,
@@ -29,14 +33,14 @@ func ClearTokenCookies(c *fiber.Ctx, cfg config.Config) {
 			MaxAge:   -1,
 			HTTPOnly: true,
 			Secure:   cfg.CookieSecure,
-			SameSite: fiber.CookieSameSiteLaxMode,
+			SameSite: sameSite,
 		})
 	}
 }
 
 func setCookie(c *fiber.Ctx, cfg config.Config, name, value string, ttl time.Duration) {
 	sameSite := fiber.CookieSameSiteLaxMode
-	if cfg.CookieSecure {
+	if cfg.CookieSecure && cfg.CookieCrossSite {
 		sameSite = fiber.CookieSameSiteNoneMode
 	}
 	c.Cookie(&fiber.Cookie{

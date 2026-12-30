@@ -1,18 +1,35 @@
-import { motion } from "framer-motion";
-import { Eye, EyeOff, KeyRound, Loader2, Mail, Wallet } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Loader2, Mail } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AuthFrame } from "@/components/AuthFrame";
 import { api } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth";
 
 type AuthMode = "login" | "register" | "forgot";
 
+const intlValues=(key:"currency"|"timeZone") => {
+  try { return (Intl as typeof Intl & {supportedValuesOf?:(key:string)=>string[]}).supportedValuesOf?.(key)||[]; } catch { return []; }
+};
+const regionCurrency:Record<string,string>={IN:"INR",JP:"JPY",US:"USD",GB:"GBP",CA:"CAD",AU:"AUD",NZ:"NZD",SG:"SGD",HK:"HKD",CN:"CNY",KR:"KRW",AE:"AED",SA:"SAR",TH:"THB",ID:"IDR",MY:"MYR",PH:"PHP",BR:"BRL",MX:"MXN",ZA:"ZAR",CH:"CHF",SE:"SEK",NO:"NOK",DK:"DKK",DE:"EUR",FR:"EUR",IT:"EUR",ES:"EUR",NL:"EUR",IE:"EUR",PT:"EUR",FI:"EUR",AT:"EUR",BE:"EUR",GR:"EUR",PL:"PLN"};
+export function suggestedCurrency(timezone:string,locale:string){
+  const zone=timezone.toLowerCase();
+  const byZone:Record<string,string>={"asia/kolkata":"INR","asia/calcutta":"INR","asia/tokyo":"JPY","asia/singapore":"SGD","asia/hong_kong":"HKD","asia/shanghai":"CNY","asia/seoul":"KRW","asia/dubai":"AED","asia/riyadh":"SAR","asia/bangkok":"THB","asia/jakarta":"IDR","asia/kuala_lumpur":"MYR","asia/manila":"PHP","europe/london":"GBP","europe/zurich":"CHF","europe/stockholm":"SEK","europe/oslo":"NOK","europe/copenhagen":"DKK","europe/warsaw":"PLN","america/sao_paulo":"BRL","africa/johannesburg":"ZAR","pacific/auckland":"NZD"};
+  if(byZone[zone])return byZone[zone];
+  if(zone.startsWith("australia/"))return "AUD";
+  if(["europe/paris","europe/berlin","europe/rome","europe/madrid","europe/amsterdam","europe/dublin","europe/lisbon","europe/helsinki","europe/vienna","europe/brussels","europe/athens"].includes(zone))return "EUR";
+  const region=locale.split("-").find(part=>/^[A-Z]{2}$/.test(part));
+  return (region&&regionCurrency[region])||"USD";
+}
+function detectedZone(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"}catch{return "UTC"}}
+
+
 export default function AuthPage({ mode }: { mode: AuthMode }) {
   const user = useAuthStore((state) => state.user);
   const loading = useAuthStore((state) => state.loading);
+  const hydrationError = useAuthStore(state => state.hydrationError);
+  const hydrate = useAuthStore(state => state.hydrate);
   const login = useAuthStore((state) => state.login);
   const register = useAuthStore((state) => state.register);
   const navigate = useNavigate();
@@ -21,6 +38,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [timezone,setTimezone]=useState(detectedZone);
+  const [currency,setCurrency]=useState(()=>suggestedCurrency(timezone,typeof navigator==="undefined"?"":navigator.language));
+  const currencies=useMemo(()=>Array.from(new Set([...Object.values(regionCurrency),...intlValues("currency")])).sort(),[]);
+  const timezones=useMemo(()=>Array.from(new Set(["UTC","Asia/Kolkata","Asia/Tokyo",...intlValues("timeZone")])).sort(),[]);
 
   useEffect(() => {
     setPassword("");
@@ -47,7 +68,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         return;
       }
       if (mode === "register") {
-        await register({ email: cleanEmail, password, name: name.trim() || undefined });
+        const zone=timezone.trim();
+        if(!zone || !currencies.includes(currency)){toast.error("Select a currency and reporting timezone.");return;}
+        try{new Intl.DateTimeFormat("en",{timeZone:zone})}catch{toast.error("Enter a valid timezone, such as Asia/Kolkata.");return;}
+        await register({ email: cleanEmail, password, name: name.trim() || undefined, currencyPreference:currency, timezone:zone });
         toast.success("Account created");
       } else {
         await login(cleanEmail, password);
@@ -62,29 +86,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <main className="relative min-h-[100svh] overflow-hidden bg-background px-3 py-4 text-foreground sm:px-6 sm:py-8">
-      <AmbientBackground />
-      <div className="relative z-10 mx-auto flex min-h-[calc(100svh-2rem)] w-full max-w-6xl flex-col sm:min-h-[calc(100svh-4rem)]">
-        <div className="flex w-full justify-end pb-4 sm:pb-6">
-          <ThemeToggle />
-        </div>
-
-        <div className="flex flex-1 items-center justify-center">
-          <motion.section
-            initial={{ opacity: 0, y: 22, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full max-w-md"
-          >
-            <div className="mb-6 text-center sm:mb-8">
-              <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-primary text-primary-foreground shadow-glow-primary sm:mb-5 sm:h-16 sm:w-16">
-                <Wallet className="h-7 w-7 sm:h-8 sm:w-8" aria-hidden="true" />
-              </div>
-              <h1 className="font-display text-3xl font-bold tracking-normal text-foreground sm:text-4xl">ExpenseMania</h1>
-              <p className="mt-2 text-sm text-muted-foreground">{title}</p>
-            </div>
-
-            <div className="glass-card rounded-[1.35rem] p-4 sm:rounded-[1.75rem] sm:p-8">
+    <AuthFrame title={title} description={mode==="forgot"?"Enter the email you use for your account.":mode==="register"?"Start your own private finance workspace.":"Sign in to continue managing your money."}>
+          <div className="glass-card p-5 sm:p-7">
+            {loading && <p role="status" className="mb-4 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={16} className="animate-spin"/>Checking your session. The server may be waking up.</p>}
+            {hydrationError && <div role="status" className="mb-4 rounded-lg border border-border bg-background p-3 text-sm text-muted-foreground"><p>{hydrationError}</p><button type="button" className="mt-2 font-semibold text-primary underline" onClick={()=>void hydrate()}>Retry connection</button></div>}
               {mode !== "forgot" && (
                 <div className="mb-5 grid grid-cols-2 gap-1 rounded-2xl bg-muted/50 p-1 sm:mb-6">
                   <Link
@@ -146,12 +151,12 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                         id="password"
                         type={showPassword ? "text" : "password"}
                         required
-                        minLength={8}
+                        minLength={mode === "register" ? 8 : undefined}
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
                         autoComplete={mode === "login" ? "current-password" : "new-password"}
                         className="premium-input pl-11 pr-12"
-                        placeholder="Minimum 8 characters"
+                        placeholder={mode==="register"?"Minimum 8 characters":"Enter your password"}
                       />
                       <button
                         type="button"
@@ -165,6 +170,13 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                   </Field>
                 )}
 
+                {mode==="register" && <div className="rounded-xl border border-border bg-background p-3 space-y-3">
+                  <p className="text-sm font-semibold">Reporting preferences</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Currency" id="signup-currency"><select required id="signup-currency" className="premium-input" value={currency} onChange={e=>setCurrency(e.target.value)}>{currencies.map(code=><option key={code} value={code}>{code}</option>)}</select></Field>
+                    <Field label="Timezone" id="signup-timezone"><input id="signup-timezone" className="premium-input" list="signup-timezones" required value={timezone} onChange={e=>setTimezone(e.target.value)} autoComplete="off" placeholder="Asia/Kolkata"/><datalist id="signup-timezones">{timezones.map(zone=><option key={zone} value={zone}/>)}</datalist></Field>
+                  </div><p className="text-xs text-muted-foreground">Suggested from your browser settings, not your location. Choose your preferred currency and reporting timezone. You can change these later in Settings.</p>
+                </div>}
                 {mode === "login" && (
                   <div className="flex justify-end">
                     <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">
@@ -175,8 +187,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
 
                 <button
                   type="submit"
-                  disabled={busy}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-primary px-5 py-3.5 text-sm font-bold text-primary-foreground shadow-glow-primary transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                  disabled={busy || loading}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3.5 text-sm font-bold text-primary-foreground shadow-glow-primary transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
                   {mode === "register" ? "Create account" : mode === "forgot" ? "Send reset link" : "Log in"}
@@ -188,11 +200,8 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                   Back to login
                 </Link>
               )}
-            </div>
-          </motion.section>
-        </div>
-      </div>
-    </main>
+          </div>
+    </AuthFrame>
   );
 }
 
@@ -202,15 +211,5 @@ function Field({ label, id, children }: { label: string; id: string; children: R
       <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{label}</span>
       {children}
     </label>
-  );
-}
-
-function AmbientBackground() {
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <div className="absolute left-[12%] top-[15%] h-72 w-72 rounded-full bg-primary/25 blur-[110px]" />
-      <div className="absolute bottom-[12%] right-[10%] h-80 w-80 rounded-full bg-secondary/45 blur-[120px] dark:bg-muted/30" />
-      <div className="absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/10 blur-[150px]" />
-    </div>
   );
 }

@@ -52,13 +52,17 @@ type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken" validate:"required"`
 }
 
+type DeleteAccountRequest struct {
+	Password string `json:"password" validate:"required,max=200"`
+}
+
 type UpdateProfileRequest struct {
-	Username           string `json:"username" validate:"omitempty,min=1,max=80"`
-	Name               string `json:"name" validate:"omitempty,min=1,max=80"`
-	Avatar             string `json:"avatar" validate:"omitempty,max=500"`
-	CurrencyPreference string `json:"currencyPreference" validate:"omitempty,len=3"`
-	Timezone           string `json:"timezone" validate:"omitempty,max=80"`
-	ThemePreference    string `json:"themePreference" validate:"omitempty,oneof=light dark system"`
+	Username           string  `json:"username" validate:"omitempty,min=1,max=80"`
+	Name               string  `json:"name" validate:"omitempty,min=1,max=80"`
+	Avatar             *string `json:"avatar" validate:"omitempty,max=500"`
+	CurrencyPreference string  `json:"currencyPreference" validate:"omitempty,len=3"`
+	Timezone           string  `json:"timezone" validate:"omitempty,max=80"`
+	ThemePreference    string  `json:"themePreference" validate:"omitempty,oneof=light dark system"`
 }
 
 type ForgotPasswordRequest struct {
@@ -71,6 +75,7 @@ type ResetPasswordRequest struct {
 }
 
 type ExpenseRequest struct {
+	Kind          string   `json:"kind" validate:"omitempty,oneof=expense transfer"`
 	Amount        float64  `json:"amount" validate:"required,gt=0,lte=1000000000"`
 	Category      string   `json:"category" validate:"required,min=1,max=80"`
 	Subcategory   string   `json:"subcategory" validate:"omitempty,max=80"`
@@ -85,6 +90,7 @@ type ExpenseRequest struct {
 }
 
 type ExpenseUpdateRequest struct {
+	Kind          *string   `json:"kind" validate:"omitempty,oneof=expense transfer"`
 	Amount        *float64  `json:"amount" validate:"omitempty,gt=0,lte=1000000000"`
 	Category      *string   `json:"category" validate:"omitempty,min=1,max=80"`
 	Subcategory   *string   `json:"subcategory" validate:"omitempty,max=80"`
@@ -99,6 +105,7 @@ type ExpenseUpdateRequest struct {
 }
 
 type ExpenseResponse struct {
+	Kind          string    `json:"kind"`
 	ID            string    `json:"id"`
 	UserID        string    `json:"userId,omitempty"`
 	Amount        float64   `json:"amount"`
@@ -121,6 +128,7 @@ func NewExpenseResponse(expense models.Expense) ExpenseResponse {
 		ID:            expense.ID.Hex(),
 		UserID:        expense.UserID.Hex(),
 		Amount:        expense.Amount,
+		Kind:          models.TransactionKind(expense.Kind, "expense"),
 		Category:      expense.Category,
 		Subcategory:   expense.Subcategory,
 		Note:          expense.Note,
@@ -207,6 +215,7 @@ func NewBudgetResponses(budgets []models.Budget) []BudgetResponse {
 }
 
 type IncomeRequest struct {
+	Kind         string   `json:"kind" validate:"omitempty,oneof=income transfer refund reimbursement"`
 	Amount       float64  `json:"amount" validate:"required,gt=0,lte=1000000000"`
 	Source       string   `json:"source" validate:"required,min=1,max=120"`
 	Category     string   `json:"category" validate:"omitempty,max=80"`
@@ -219,6 +228,7 @@ type IncomeRequest struct {
 }
 
 type IncomeUpdateRequest struct {
+	Kind         *string   `json:"kind" validate:"omitempty,oneof=income transfer refund reimbursement"`
 	Amount       *float64  `json:"amount" validate:"omitempty,gt=0,lte=1000000000"`
 	Source       *string   `json:"source" validate:"omitempty,min=1,max=120"`
 	Category     *string   `json:"category" validate:"omitempty,max=80"`
@@ -231,6 +241,7 @@ type IncomeUpdateRequest struct {
 }
 
 type IncomeResponse struct {
+	Kind         string    `json:"kind"`
 	ID           string    `json:"id"`
 	UserID       string    `json:"userId,omitempty"`
 	Amount       float64   `json:"amount"`
@@ -251,6 +262,7 @@ func NewIncomeResponse(income models.Income) IncomeResponse {
 		ID:           income.ID.Hex(),
 		UserID:       income.UserID.Hex(),
 		Amount:       income.Amount,
+		Kind:         models.TransactionKind(income.Kind, "income"),
 		Source:       income.Source,
 		Category:     income.Category,
 		Note:         income.Note,
@@ -303,4 +315,9 @@ type RecurringExpenseRequest struct {
 	StartDate     string   `json:"startDate" validate:"omitempty"`
 	EndDate       *string  `json:"endDate" validate:"omitempty"`
 	Active        *bool    `json:"active" validate:"omitempty"`
+}
+
+type MarkRecurringPaidRequest struct {
+	DueAt     string `json:"dueAt" validate:"required"`
+	ExpenseID string `json:"expenseId" validate:"omitempty,len=24"`
 }

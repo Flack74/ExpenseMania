@@ -10,6 +10,7 @@ type User struct {
 	ID                 primitive.ObjectID `bson:"_id,omitempty" json:"id"`
 	Username           string             `bson:"username" json:"username"`
 	Email              string             `bson:"email" json:"email"`
+	PasswordVersion    int64              `bson:"passwordVersion,omitempty" json:"-"`
 	PasswordHash       string             `bson:"passwordHash" json:"-"`
 	Avatar             string             `bson:"avatar,omitempty" json:"avatar,omitempty"`
 	CurrencyPreference string             `bson:"currencyPreference" json:"currencyPreference"`

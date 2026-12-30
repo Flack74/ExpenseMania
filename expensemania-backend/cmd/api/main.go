@@ -35,11 +35,15 @@ func main() {
 		Level: slog.LevelInfo,
 	}))
 
+	if err := cfg.Validate(); err != nil {
+		logger.Error("configuration_invalid", "error", err)
+		os.Exit(1)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	mongoDB, err := database.Connect(ctx, cfg)
 	if err != nil {
-		logger.Error("database_connect_failed", "error", err)
+		logger.Error("database_connect_failed", "message", "Verify MongoDB connection, network access, credentials and database indexes")
 		os.Exit(1)
 	}
 	defer func() {
@@ -69,7 +73,7 @@ func main() {
 	budgetService := services.NewBudgetService(budgetRepo, cfg)
 	incomeService := services.NewIncomeService(incomeRepo, cfg)
 	categoryService := services.NewCategoryService(categoryRepo)
-	recurringService := services.NewRecurringService(recurringRepo, cfg)
+	recurringService := services.NewRecurringService(recurringRepo, expenseRepo, cfg)
 	analyticsService := services.NewAnalyticsService(expenseRepo, incomeRepo, budgetRepo)
 
 	if err := categoryService.SeedDefaults(context.Background()); err != nil {
@@ -85,6 +89,7 @@ func main() {
 	app.Use(requestid.New())
 	app.Use(recover.New())
 	app.Use(helmet.New())
+	app.Use(secureBrowserRequests(cfg))
 	app.Use(cors.New(cors.Config{
 		AllowOriginsFunc: func(origin string) bool {
 			return originAllowed(origin, cfg)
@@ -100,16 +105,32 @@ func main() {
 	}))
 	app.Use(appmiddleware.RequestLogger(logger))
 
-	authMiddleware := appmiddleware.Auth(tokenMaker)
+	app.Use(func(c *fiber.Ctx) error {
+		loc := utils.LoadLocation(cfg.DefaultTimezone)
+		if zone := strings.TrimSpace(c.Query("timezone")); zone != "" {
+			parsed, err := time.LoadLocation(zone)
+			if err != nil || zone == "Local" {
+				return utils.BadRequest("Invalid timezone", nil)
+			}
+			loc = parsed
+		}
+		c.Locals(utils.CalendarLocationKey, loc)
+		return c.Next()
+	})
+	if err := mountSPA(app, os.Getenv("FRONTEND_DIR")); err != nil {
+		logger.Error("frontend_mount_failed", "error", err)
+		os.Exit(1)
+	}
+	authMiddleware := appmiddleware.Auth(tokenMaker, userRepo)
 	routes.Register(app, routes.Handlers{
 		Auth:       handlers.NewAuthHandler(authService, validator, cfg),
-		User:       handlers.NewUserHandler(userService, validator),
+		User:       handlers.NewUserHandler(userService, validator, cfg),
 		Expenses:   handlers.NewExpenseHandler(expenseService, validator),
 		Budgets:    handlers.NewBudgetHandler(budgetService, validator),
 		Income:     handlers.NewIncomeHandler(incomeService, validator),
 		Categories: handlers.NewCategoryHandler(categoryService, validator),
 		Recurring:  handlers.NewRecurringHandler(recurringService, validator),
-		Analytics:  handlers.NewAnalyticsHandler(analyticsService),
+		Analytics:  handlers.NewAnalyticsHandler(analyticsService, cfg.DefaultCurrency),
 	}, authMiddleware)
 
 	go func() {
@@ -138,15 +159,13 @@ func originAllowed(origin string, cfg config.Config) bool {
 		return true
 	}
 	normalized := strings.TrimRight(origin, "/")
-	for _, allowed := range cfg.CORSAllowedOrigins {
+	origins := append([]string{cfg.FrontendURL}, cfg.CORSAllowedOrigins...)
+	for _, allowed := range origins {
 		allowed = strings.TrimRight(strings.TrimSpace(allowed), "/")
-		if allowed == "" {
+		if allowed == "" || strings.Contains(allowed, "*") {
 			continue
 		}
-		if allowed == "*" || strings.EqualFold(normalized, allowed) {
-			return true
-		}
-		if wildcardOriginMatch(normalized, allowed) {
+		if strings.EqualFold(normalized, allowed) {
 			return true
 		}
 	}
@@ -167,10 +186,23 @@ func originAllowed(origin string, cfg config.Config) bool {
 	return strings.HasPrefix(host, "192.168.") || strings.HasPrefix(host, "10.") || strings.HasPrefix(host, "172.16.")
 }
 
-func wildcardOriginMatch(origin, pattern string) bool {
-	if !strings.Contains(pattern, "*") {
-		return false
+func secureBrowserRequests(cfg config.Config) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		// Auth and account responses must never enter browser/shared caches.
+		path := c.Path()
+		if path == "/api" || strings.HasPrefix(path, "/api/") || path == "/auth" || strings.HasPrefix(path, "/auth/") {
+			c.Set(fiber.HeaderCacheControl, "no-store")
+		}
+		// SameSite=None is needed for an explicitly allowed cross-site frontend.
+		// Reject browser-originated unsafe requests from every other origin, including
+		// simple form posts that do not otherwise trigger a CORS preflight.
+		if origin := c.Get(fiber.HeaderOrigin); origin != "" && !originAllowed(origin, cfg) {
+			switch c.Method() {
+			case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
+			default:
+				return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Origin not allowed"})
+			}
+		}
+		return c.Next()
 	}
-	prefix, suffix, _ := strings.Cut(pattern, "*")
-	return strings.HasPrefix(origin, prefix) && strings.HasSuffix(origin, suffix)
 }

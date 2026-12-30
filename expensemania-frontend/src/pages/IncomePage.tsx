@@ -9,6 +9,7 @@ import { IncomeRow } from "@/components/IncomeRow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCategories } from "@/hooks/useCategories";
 import { api, type IncomeListParams } from "@/lib/api";
+import {monthKeyNow} from "@/lib/date";
 import { formatCurrency } from "@/lib/categories";
 import type { Income, PaginatedIncome } from "@/lib/types";
 import { useAuthStore } from "@/stores/auth";
@@ -16,17 +17,19 @@ import { useAuthStore } from "@/stores/auth";
 export default function IncomePage() {
   const queryClient = useQueryClient();
   const currency = useAuthStore((state) => state.user?.currencyPreference || "INR");
+  const timezone=useAuthStore(s=>s.user?.timezone||"Asia/Kolkata");
+  const [year,month]=monthKeyNow(timezone).split("-").map(Number);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("newest");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Income | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Income | null>(null);
-  const { categories, options } = useCategories("income");
+  const { categories } = useCategories("income");
 
-  const params = useMemo<IncomeListParams>(() => ({ page, limit: 10, search, sortBy }), [page, search, sortBy]);
+  const params = useMemo<IncomeListParams>(() => ({ page, limit: 10, search, sortBy, timezone }), [page, search, sortBy, timezone]);
   const incomeQuery = useQuery({ queryKey: ["income", params], queryFn: () => api.listIncome(params) });
-  const dashboardQuery = useQuery({ queryKey: ["dashboard"], queryFn: api.dashboard });
+  const dashboardQuery = useQuery({queryKey:["analytics","monthly",monthKeyNow(timezone),timezone,currency],queryFn:()=>api.monthlyAnalytics({year,month,timezone,currency})});
   const rows = incomeQuery.data?.income ?? [];
   const pagination = incomeQuery.data?.pagination;
 
@@ -64,7 +67,7 @@ export default function IncomePage() {
               category: item.category,
               note: item.note,
               date: item.date,
-              isRecurring: item.isRecurring,
+              isRecurring: item.isRecurring, kind:item.kind, currency:item.currency, tags:item.tags,
             });
             await refreshAll();
           },
@@ -78,6 +81,7 @@ export default function IncomePage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["income"] }),
       queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      queryClient.invalidateQueries({queryKey:["analytics"]}),
     ]);
   }
 
@@ -86,31 +90,28 @@ export default function IncomePage() {
     setSheetOpen(true);
   }
 
-  const totalIncome = dashboardQuery.data?.totalIncome ?? 0;
-  const totalExpenses = dashboardQuery.data?.totalExpenses ?? 0;
-  const remaining = dashboardQuery.data?.remainingBalance ?? dashboardQuery.data?.totalBalance ?? totalIncome - totalExpenses;
-  const monthlyIncome = dashboardQuery.data?.monthlyIncome ?? 0;
+  const a=dashboardQuery.data;
+  const money=(v:number|undefined)=>v===undefined?"—":formatCurrency(v,currency);
 
   return (
     <AppShell
       eyebrow="Income"
-      title="Track incoming money"
+      title="Income & refunds"
       actions={
         <button
           type="button"
           onClick={openCreate}
-          className="hidden items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground shadow-glow-primary sm:flex"
+          className="finance-btn primary"
         >
           <Plus className="h-4 w-4" /> Add income
         </button>
       }
     >
       <div className="space-y-5 sm:space-y-6">
-        <section className="grid gap-3 min-[560px]:grid-cols-2 xl:grid-cols-4">
-          <Kpi icon={TrendingUp} label="Total income" value={formatCurrency(totalIncome, currency)} detail="All-time inflow" />
-          <Kpi icon={DollarSign} label="Total expenses" value={formatCurrency(totalExpenses, currency)} detail="All-time outflow" />
-          <Kpi icon={Wallet} label="Remaining" value={formatCurrency(remaining, currency)} detail="Income minus expenses" />
-          <Kpi icon={TrendingUp} label="This month" value={formatCurrency(monthlyIncome, currency)} detail={`${options.length} income categories`} />
+        <section className="grid gap-3 min-[560px]:grid-cols-2 xl:grid-cols-3">
+          <Kpi icon={TrendingUp} label="Income this month" value={money(a?.incomeTotal)} detail="Earnings" />
+          <Kpi icon={DollarSign} label="Refunds & repayments" value={money(a?.refundTotal)} detail="Reduces expenses" />
+          <Kpi icon={Wallet} label="Net savings" value={money(a?.netSavings)} detail="Income minus expenses" />
         </section>
 
         <section className="glass-card rounded-[1.35rem] p-4 sm:rounded-[1.75rem] sm:p-6">
@@ -134,7 +135,7 @@ export default function IncomePage() {
               </label>
               <select
                 value={sortBy}
-                onChange={(event) => setSortBy(event.target.value)}
+                onChange={(event) => {setSortBy(event.target.value);setPage(1)}}
                 className="rounded-xl border border-border bg-input px-3 py-2.5 text-sm outline-none focus:border-primary/60"
                 aria-label="Sort income"
               >
@@ -150,7 +151,7 @@ export default function IncomePage() {
             <div className="space-y-3">
               {[0, 1, 2, 3].map((item) => <Skeleton key={item} className="h-16 rounded-2xl" />)}
             </div>
-          ) : rows.length === 0 ? (
+          ) : incomeQuery.isError ? (<div className="finance-error">Unable to load records. <button className="underline" onClick={()=>incomeQuery.refetch()}>Retry</button></div>) : rows.length === 0 ? (
             <EmptyState onAdd={openCreate} />
           ) : (
             <div className="space-y-3">
@@ -197,15 +198,6 @@ export default function IncomePage() {
           )}
         </section>
       </div>
-
-      <button
-        type="button"
-        onClick={openCreate}
-        aria-label="Add income"
-        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-40 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-glow-primary transition hover:-translate-y-1 sm:hidden"
-      >
-        <Plus className="h-6 w-6" />
-      </button>
 
       <AddIncomeSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onSaved={refreshAll} income={editing} categories={categories} />
       <ConfirmDialog

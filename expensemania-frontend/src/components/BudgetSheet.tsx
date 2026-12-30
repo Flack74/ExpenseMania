@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { categoryStyle, normalizeCategories } from "@/lib/categories";
 import { api } from "@/lib/api";
 import type { Budget, Category } from "@/lib/types";
-import { TOTAL_CATEGORY, ymKey } from "@/lib/budgets";
+import {useAuthStore} from "@/stores/auth";
+import {monthKeyNow} from "@/lib/date";
+import { TOTAL_CATEGORY } from "@/lib/budgets";
 import { toast } from "sonner";
 import { Save, Trash2, X, Repeat, Calendar, Bell } from "lucide-react";
 
@@ -20,6 +22,8 @@ export function BudgetSheet({
   categories?: Category[];
 }) {
   const isEdit = !!budget;
+  const user=useAuthStore(s=>s.user);
+  const currency=budget?.currency||user?.currencyPreference||"INR", timezone=user?.timezone||"Asia/Kolkata";
   const allCategories = useMemo(
     () => [{ id: TOTAL_CATEGORY, label: "Overall (all categories)", emoji: "💎" }, ...normalizeCategories(categories, "expense")],
     [categories],
@@ -27,7 +31,7 @@ export function BudgetSheet({
   const [category, setCategory] = useState<string>(TOTAL_CATEGORY);
   const [amount, setAmount] = useState("");
   const [recurring, setRecurring] = useState(true);
-  const [startMonth, setStartMonth] = useState(() => ymKey(new Date()));
+  const [startMonth, setStartMonth] = useState(() => monthKeyNow(timezone));
   const [endMonth, setEndMonth] = useState<string>("");
   const [threshold, setThreshold] = useState(80);
   const [busy, setBusy] = useState(false);
@@ -45,11 +49,11 @@ export function BudgetSheet({
       setCategory(TOTAL_CATEGORY);
       setAmount("");
       setRecurring(true);
-      setStartMonth(ymKey(new Date()));
+      setStartMonth(monthKeyNow(timezone));
       setEndMonth("");
       setThreshold(80);
     }
-  }, [open, budget]);
+  }, [open, budget,timezone]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,6 +67,7 @@ export function BudgetSheet({
         category,
         amount: n,
         period: "monthly" as const,
+        currency,
         recurring,
         startMonth,
         endMonth: endMonth || null,
@@ -142,7 +147,7 @@ export function BudgetSheet({
           <div className="text-center">
             <div className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Monthly limit</div>
             <div className="flex items-center justify-center gap-2">
-              <span className="font-display text-3xl text-muted-foreground">₹</span>
+              <span className="font-display text-3xl text-muted-foreground">{currency}</span>
               <input
                 type="number"
                 inputMode="decimal"

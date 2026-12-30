@@ -10,6 +10,7 @@ type Expense struct {
 	ID            primitive.ObjectID  `bson:"_id,omitempty" json:"id"`
 	UserID        primitive.ObjectID  `bson:"userId" json:"userId"`
 	Amount        float64             `bson:"amount" json:"amount"`
+	Kind          string              `bson:"kind,omitempty" json:"kind,omitempty"`
 	Category      string              `bson:"category" json:"category"`
 	Subcategory   string              `bson:"subcategory,omitempty" json:"subcategory,omitempty"`
 	Note          string              `bson:"note" json:"note"`

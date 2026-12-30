@@ -164,5 +164,5 @@ func incomeSort(sortBy, order string) bson.D {
 	if strings.EqualFold(order, "asc") {
 		direction = 1
 	}
-	return bson.D{{Key: field, Value: direction}}
+	return bson.D{{Key: field, Value: direction}, {Key: "_id", Value: direction}}
 }

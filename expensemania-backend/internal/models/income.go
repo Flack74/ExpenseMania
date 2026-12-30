@@ -11,6 +11,7 @@ type Income struct {
 	UserID       primitive.ObjectID  `bson:"userId" json:"userId"`
 	Amount       float64             `bson:"amount" json:"amount"`
 	Source       string              `bson:"source" json:"source"`
+	Kind         string              `bson:"kind,omitempty" json:"kind,omitempty"`
 	Category     string              `bson:"category" json:"category"`
 	Note         string              `bson:"note" json:"note"`
 	Date         time.Time           `bson:"date" json:"date"`

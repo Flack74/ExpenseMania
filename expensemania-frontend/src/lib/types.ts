@@ -11,6 +11,7 @@ export type User = {
   updatedAt?: string;
 };
 export type Expense = {
+  kind?: "expense" | "transfer";
   id: string;
   userId?: string;
   amount: number;
@@ -43,6 +44,7 @@ export type PaginatedExpenses = {
 };
 
 export type Income = {
+  kind?: "income" | "refund" | "reimbursement" | "transfer";
   id: string;
   userId?: string;
   amount: number;
@@ -107,6 +109,7 @@ export type DashboardSummary = {
 };
 
 export type AnalyticsSummary = {
+  currency?:string; refundTotal?:number; merchantBreakdown?:{merchant:string;total:number;count:number}[];
   period: string;
   start: string;
   end: string;
@@ -143,3 +146,5 @@ export type Budget = {
   createdAt?: string;
   updatedAt?: string;
 };
+
+export type RecurringExpense = {id:string; amount:number; category:string; note:string; currency:string; frequency:"daily"|"weekly"|"monthly"|"yearly"; interval:number; startDate:string; endDate?:string; nextRunAt:string; active:boolean; paidOccurrences?:{dueAt:string;paidAt:string;expenseId?:string}[]};

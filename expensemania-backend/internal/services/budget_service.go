@@ -42,6 +42,9 @@ func (s *BudgetService) Create(ctx context.Context, userID primitive.ObjectID, r
 	if currency == "" {
 		currency = s.cfg.DefaultCurrency
 	}
+	if err := utils.ValidateMoneyAmount(req.Amount, currency); err != nil {
+		return types.BudgetResponse{}, utils.BadRequest(err.Error(), nil)
+	}
 	now := time.Now().UTC()
 	budget := models.Budget{
 		UserID:         userID,
@@ -71,6 +74,34 @@ func (s *BudgetService) List(ctx context.Context, userID primitive.ObjectID) ([]
 }
 
 func (s *BudgetService) Update(ctx context.Context, userID, id primitive.ObjectID, req types.BudgetUpdateRequest) (types.BudgetResponse, error) {
+	if req.Amount != nil || req.Currency != nil {
+		current, err := s.budgets.FindByID(ctx, userID, id)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return types.BudgetResponse{}, utils.NotFound("Budget")
+		}
+		if err != nil {
+			return types.BudgetResponse{}, err
+		}
+		amount, currency := current.Amount, current.Currency
+		if currency == "" {
+			currency = s.cfg.DefaultCurrency
+		}
+		previousCurrency := currency
+		if req.Amount != nil {
+			amount = *req.Amount
+		}
+		if req.Currency != nil {
+			currency = strings.ToUpper(strings.TrimSpace(*req.Currency))
+			if currency == "" {
+				currency = s.cfg.DefaultCurrency
+			}
+		}
+		if amount != current.Amount || currency != previousCurrency {
+			if err := utils.ValidateMoneyAmount(amount, currency); err != nil {
+				return types.BudgetResponse{}, utils.BadRequest(err.Error(), nil)
+			}
+		}
+	}
 	update := bson.M{}
 	if req.Category != nil {
 		update["category"] = utils.CleanString(*req.Category)
@@ -94,7 +125,11 @@ func (s *BudgetService) Update(ctx context.Context, userID, id primitive.ObjectI
 		update["alertThreshold"] = *req.AlertThreshold
 	}
 	if req.Currency != nil {
-		update["currency"] = strings.ToUpper(strings.TrimSpace(*req.Currency))
+		currency := strings.ToUpper(strings.TrimSpace(*req.Currency))
+		if currency == "" {
+			currency = s.cfg.DefaultCurrency
+		}
+		update["currency"] = currency
 	}
 	if len(update) == 0 {
 		return types.BudgetResponse{}, utils.BadRequest("No budget fields to update", nil)
