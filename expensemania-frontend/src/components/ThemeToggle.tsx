@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
 import { useEffect } from "react";
 import { cn } from "@/lib/utils";
@@ -28,13 +27,12 @@ export function ThemeToggle({ label = "Toggle theme", className }: { label?: str
       <span className="sr-only">{label}</span>
       <Sun className="absolute left-2.5 h-4 w-4 text-primary" aria-hidden="true" />
       <Moon className="absolute right-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-      <motion.span
-        transition={{ type: "spring", stiffness: 420, damping: 32 }}
-        className="relative z-10 grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-glow-primary"
-        animate={{ x: isDark ? 34 : 0 }}
+      <span
+        className="relative z-10 grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-glow-primary motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
+        style={{ transform: isDark ? "translateX(34px)" : "translateX(0)" }}
       >
         {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-      </motion.span>
+      </span>
     </button>
   );
 }

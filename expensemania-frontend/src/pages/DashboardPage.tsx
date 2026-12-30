@@ -1,4 +1,4 @@
-import {useMemo,useState} from "react";
+import {lazy,Suspense,useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {ArrowDownLeft,ArrowUpRight,CalendarDays,ChevronLeft,ChevronRight,Download,Plus,Target,Wallet} from "lucide-react";
 import {Link} from "react-router-dom";
@@ -11,7 +11,7 @@ import {BudgetSheet} from "@/components/BudgetSheet";
 import {ConfirmDialog} from "@/components/ConfirmDialog";
 import {ExpenseRow} from "@/components/ExpenseRow";
 import {RecurringBills} from "@/components/RecurringBills";
-import {MonthlyChart} from "@/components/MonthlyChart";
+const MonthlyChart=lazy(()=>import("@/components/MonthlyChart").then(m=>({default:m.MonthlyChart})));
 import {Skeleton} from "@/components/ui/skeleton";
 import {useCategories} from "@/hooks/useCategories";
 import {api} from "@/lib/api";
@@ -54,7 +54,7 @@ export default function DashboardPage(){
    <div className="overview-actions"><button className="finance-btn primary" onClick={()=>openExpense()}><Plus size={19}/> Add expense</button><button className="finance-btn" onClick={()=>setIncomeOpen(true)}><ArrowDownLeft size={18}/> Add income</button><button className="finance-btn hidden sm:inline-flex" onClick={exportCsv} disabled={exporting}><Download size={17}/>{exporting?"Exporting…":"Export CSV"}</button></div>
    <div className="overview-grid">
     <section className="finance-panel"><div className="finance-panel-header"><div><h2 className="finance-panel-title">Cash flow</h2><p className="text-xs text-muted-foreground">Recorded daily spending and income</p></div><Link to="/analytics" className="finance-text-link">View analytics</Link></div>
-    {a?<MonthlyChart trend={a.trend} month={month} currency={currency}/>:summary.isError?<div className="finance-empty">Monthly chart unavailable</div>:<Skeleton className="h-56"/>}</section>
+    {a?<Suspense fallback={<Skeleton className="h-56"/>}><MonthlyChart trend={a.trend} month={month} currency={currency}/></Suspense>:summary.isError?<div className="finance-empty">Monthly chart unavailable</div>:<Skeleton className="h-56"/>}</section>
     <section className="finance-panel overview-category"><div className="finance-panel-header"><div><h2 className="finance-panel-title">Where it went</h2><p className="text-xs text-muted-foreground">Spending by category</p></div><Link to="/analytics" className="finance-text-link">Details</Link></div>
     {a?byCategory.length? <div className="space-y-4">{byCategory.slice(0,6).map(c=><div key={c.category}><div className="flex justify-between items-center gap-2 text-sm"><div className="flex items-center gap-2 min-w-0"><span className="rounded-lg w-8 h-8 grid place-items-center shrink-0" style={categoryStyle(c)}>{c.emoji}</span><span className="truncate font-medium">{c.label}</span></div><span className="font-semibold tabular-nums">{money(c.total)}</span></div><div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden"><div className="h-full rounded-full bg-primary" style={{width:`${Math.max(0,Math.min(100,a.expenseTotal>0?c.total/a.expenseTotal*100:0))}%`}}/></div></div>)}</div>:<div className="finance-empty">No expenses in this month yet.</div>:summary.isError?<div className="finance-empty">Categories unavailable.</div>:<Skeleton className="h-40"/>}
     </section>
