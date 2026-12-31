@@ -46,12 +46,12 @@ func (r *RecurringRepository) List(ctx context.Context, userID primitive.ObjectI
 	return recurring, nil
 }
 
-func (r *RecurringRepository) Update(ctx context.Context, userID, id primitive.ObjectID, update bson.M) (models.RecurringExpense, error) {
+func (r *RecurringRepository) Update(ctx context.Context, userID, id primitive.ObjectID, update bson.M, expectedUpdatedAt time.Time) (models.RecurringExpense, error) {
 	update["updatedAt"] = time.Now().UTC()
 	var recurring models.RecurringExpense
 	err := r.col.FindOneAndUpdate(
 		ctx,
-		bson.M{"_id": id, "userId": userID},
+		bson.M{"_id": id, "userId": userID, "updatedAt": expectedUpdatedAt},
 		bson.M{"$set": update},
 		options.FindOneAndUpdate().SetReturnDocument(options.After),
 	).Decode(&recurring)
@@ -80,4 +80,20 @@ func NextRun(start time.Time, frequency string, interval int) time.Time {
 	default:
 		return start.AddDate(0, interval, 0)
 	}
+}
+
+func (r *RecurringRepository) FindByID(ctx context.Context, userID, id primitive.ObjectID) (models.RecurringExpense, error) {
+	var out models.RecurringExpense
+	err := r.col.FindOne(ctx, bson.M{"_id": id, "userId": userID}).Decode(&out)
+	return out, err
+}
+
+func (r *RecurringRepository) MarkPaid(ctx context.Context, userID, id primitive.ObjectID, expected models.RecurringExpense, occurrence models.PaidOccurrence, next time.Time, active bool) (models.RecurringExpense, error) {
+	var out models.RecurringExpense
+	err := r.col.FindOneAndUpdate(ctx,
+		bson.M{"_id": id, "userId": userID, "nextRunAt": expected.NextRunAt, "updatedAt": expected.UpdatedAt, "active": true},
+		bson.M{"$set": bson.M{"nextRunAt": next, "active": active, "updatedAt": time.Now().UTC()}, "$push": bson.M{"paidOccurrences": occurrence}},
+		options.FindOneAndUpdate().SetReturnDocument(options.After),
+	).Decode(&out)
+	return out, err
 }

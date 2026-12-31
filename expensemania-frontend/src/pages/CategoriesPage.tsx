@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import { FolderKanban, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -103,14 +102,11 @@ export default function CategoriesPage() {
             </div>
           ) : (
             <div className="grid gap-3 min-[560px]:grid-cols-2">
-              {visible.map((category, index) => {
+              {visible.map((category) => {
                 const raw = category.source;
                 return (
-                  <motion.div
+                  <div
                     key={`${category.type}-${category.id}`}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.025 }}
                     className="rounded-2xl border border-border/60 bg-card/45 p-3"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -144,7 +140,7 @@ export default function CategoriesPage() {
                         </div>
                       )}
                     </div>
-                  </motion.div>
+                  </div>
                 );
               })}
             </div>

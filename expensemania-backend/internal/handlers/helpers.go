@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -61,32 +62,32 @@ func expenseFilterFromQuery(c *fiber.Ctx) (repositories.ExpenseFilter, error) {
 		Tags:          splitCSV(c.Query("tags")),
 	}
 	if from := strings.TrimSpace(c.Query("from")); from != "" {
-		parsed, err := utils.ParseTime(from)
+		parsed, err := utils.ParseCalendarTime(from, utils.CalendarLocation(c))
 		if err != nil {
 			return filter, utils.BadRequest("Invalid from date", nil)
 		}
 		filter.From = &parsed
 	}
 	if to := strings.TrimSpace(c.Query("to")); to != "" {
-		parsed, err := utils.ParseTime(to)
+		parsed, err := utils.ParseCalendarTime(to, utils.CalendarLocation(c))
 		if err != nil {
 			return filter, utils.BadRequest("Invalid to date", nil)
 		}
 		if len(to) == len("2006-01-02") {
-			parsed = parsed.Add(24*time.Hour - time.Nanosecond)
+			parsed = parsed.In(utils.CalendarLocation(c)).AddDate(0, 0, 1).Add(-time.Nanosecond)
 		}
 		filter.To = &parsed
 	}
 	if min := strings.TrimSpace(c.Query("minAmount")); min != "" {
 		value, err := strconv.ParseFloat(min, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 			return filter, utils.BadRequest("Invalid minAmount", nil)
 		}
 		filter.MinAmount = &value
 	}
 	if max := strings.TrimSpace(c.Query("maxAmount")); max != "" {
 		value, err := strconv.ParseFloat(max, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 			return filter, utils.BadRequest("Invalid maxAmount", nil)
 		}
 		filter.MaxAmount = &value
@@ -106,32 +107,32 @@ func incomeFilterFromQuery(c *fiber.Ctx) (repositories.IncomeFilter, error) {
 		SortOrder: strings.TrimSpace(c.Query("sortOrder")),
 	}
 	if from := strings.TrimSpace(c.Query("from")); from != "" {
-		parsed, err := utils.ParseTime(from)
+		parsed, err := utils.ParseCalendarTime(from, utils.CalendarLocation(c))
 		if err != nil {
 			return filter, utils.BadRequest("Invalid from date", nil)
 		}
 		filter.From = &parsed
 	}
 	if to := strings.TrimSpace(c.Query("to")); to != "" {
-		parsed, err := utils.ParseTime(to)
+		parsed, err := utils.ParseCalendarTime(to, utils.CalendarLocation(c))
 		if err != nil {
 			return filter, utils.BadRequest("Invalid to date", nil)
 		}
 		if len(to) == len("2006-01-02") {
-			parsed = parsed.Add(24*time.Hour - time.Nanosecond)
+			parsed = parsed.In(utils.CalendarLocation(c)).AddDate(0, 0, 1).Add(-time.Nanosecond)
 		}
 		filter.To = &parsed
 	}
 	if min := strings.TrimSpace(c.Query("minAmount")); min != "" {
 		value, err := strconv.ParseFloat(min, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 			return filter, utils.BadRequest("Invalid minAmount", nil)
 		}
 		filter.MinAmount = &value
 	}
 	if max := strings.TrimSpace(c.Query("maxAmount")); max != "" {
 		value, err := strconv.ParseFloat(max, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
 			return filter, utils.BadRequest("Invalid maxAmount", nil)
 		}
 		filter.MaxAmount = &value
@@ -144,4 +145,16 @@ func splitCSV(raw string) []string {
 		return nil
 	}
 	return utils.CleanStringSlice(strings.Split(raw, ","), 20)
+}
+
+// Normalize only a bare calendar date; explicit timestamps are preserved.
+func normalizeCalendarDate(c *fiber.Ctx, raw string) (string, error) {
+	if len(raw) != len("2006-01-02") {
+		return raw, nil
+	}
+	parsed, err := utils.ParseCalendarTime(raw, utils.CalendarLocation(c))
+	if err != nil {
+		return "", utils.BadRequest("Invalid date", nil)
+	}
+	return parsed.Format(time.RFC3339Nano), nil
 }

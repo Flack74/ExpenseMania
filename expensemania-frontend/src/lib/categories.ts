@@ -94,7 +94,7 @@ export function categoryStyle(category: CategoryMeta) {
   return {
     backgroundColor: `${category.color}24`,
     color: category.color,
-    boxShadow: `0 0 24px ${category.color}26`,
+    boxShadow: "none",
   };
 }
 

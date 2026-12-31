@@ -54,13 +54,10 @@ func (r *UserRepository) UpdateProfile(ctx context.Context, id primitive.ObjectI
 }
 
 func (r *UserRepository) UpdatePassword(ctx context.Context, id primitive.ObjectID, passwordHash string) error {
-	now := time.Now().UTC()
-	_, err := r.col.UpdateOne(ctx, bson.M{"_id": id}, bson.M{
-		"$set": bson.M{
-			"passwordHash": passwordHash,
-			"updatedAt":    now,
-		},
-	})
+	result, err := r.col.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{"passwordHash": passwordHash, "updatedAt": time.Now().UTC()}, "$inc": bson.M{"passwordVersion": 1}})
+	if err == nil && result.MatchedCount != 1 {
+		return mongo.ErrNoDocuments
+	}
 	return err
 }
 
@@ -110,4 +107,39 @@ func (r *UserRepository) RevokeAllRefreshTokens(ctx context.Context, id primitiv
 		},
 	})
 	return err
+}
+
+// DeleteAccount removes all records owned by the confirmed account in one
+// transaction. An unsupported database or any failed collection operation
+// aborts the transaction; we never fall back to partial deletion.
+func (r *UserRepository) DeleteAccount(ctx context.Context, id primitive.ObjectID, expectedPasswordHash string) error {
+	db := r.col.Database()
+	session, err := db.Client().StartSession()
+	if err != nil {
+		return err
+	}
+	defer session.EndSession(ctx)
+	_, err = session.WithTransaction(ctx, func(tx mongo.SessionContext) (interface{}, error) {
+		// Reconfirm the account and unchanged password within the transaction.
+		deleted, err := r.col.DeleteOne(tx, bson.M{"_id": id, "passwordHash": expectedPasswordHash})
+		if err != nil {
+			return nil, err
+		}
+		if deleted.DeletedCount != 1 {
+			return nil, mongo.ErrNoDocuments
+		}
+		for _, collection := range accountOwnedCollections {
+			// Shared default categories have no userId and cannot match.
+			if _, err := db.Collection(collection).DeleteMany(tx, bson.M{"userId": id}); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
+	})
+	return err
+}
+
+var accountOwnedCollections = []string{
+	"expenses", "income", "budgets", "categories", "recurring_expenses",
+	"sessions", "password_reset_tokens", "settings", "notifications",
 }

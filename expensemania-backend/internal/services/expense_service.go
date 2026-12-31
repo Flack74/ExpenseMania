@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -40,7 +41,13 @@ func (s *ExpenseService) Create(ctx context.Context, userID primitive.ObjectID, 
 	if currency == "" {
 		currency = s.cfg.DefaultCurrency
 	}
+	if err := utils.ValidateMoneyAmount(req.Amount, currency); err != nil {
+		return types.ExpenseResponse{}, utils.BadRequest(err.Error(), nil)
+	}
 	exchangeRate := req.ExchangeRate
+	if math.IsNaN(exchangeRate) || math.IsInf(exchangeRate, 0) {
+		return types.ExpenseResponse{}, utils.BadRequest("Invalid exchange rate", nil)
+	}
 	if exchangeRate <= 0 {
 		exchangeRate = 1
 	}
@@ -48,6 +55,7 @@ func (s *ExpenseService) Create(ctx context.Context, userID primitive.ObjectID, 
 	expense := models.Expense{
 		UserID:        userID,
 		Amount:        req.Amount,
+		Kind:          models.TransactionKind(req.Kind, "expense"),
 		Category:      utils.CleanString(req.Category),
 		Subcategory:   utils.CleanString(req.Subcategory),
 		Note:          utils.CleanString(req.Note),
@@ -93,7 +101,38 @@ func (s *ExpenseService) Get(ctx context.Context, userID, id primitive.ObjectID)
 }
 
 func (s *ExpenseService) Update(ctx context.Context, userID, id primitive.ObjectID, req types.ExpenseUpdateRequest) (types.ExpenseResponse, error) {
+	if req.Amount != nil || req.Currency != nil {
+		current, err := s.expenses.FindByID(ctx, userID, id)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return types.ExpenseResponse{}, utils.NotFound("Expense")
+		}
+		if err != nil {
+			return types.ExpenseResponse{}, err
+		}
+		amount, currency := current.Amount, current.Currency
+		if currency == "" {
+			currency = s.cfg.DefaultCurrency
+		}
+		previousCurrency := currency
+		if req.Amount != nil {
+			amount = *req.Amount
+		}
+		if req.Currency != nil {
+			currency = strings.ToUpper(strings.TrimSpace(*req.Currency))
+			if currency == "" {
+				currency = s.cfg.DefaultCurrency
+			}
+		}
+		if amount != current.Amount || currency != previousCurrency {
+			if err := utils.ValidateMoneyAmount(amount, currency); err != nil {
+				return types.ExpenseResponse{}, utils.BadRequest(err.Error(), nil)
+			}
+		}
+	}
 	update := bson.M{}
+	if req.Kind != nil {
+		update["kind"] = models.TransactionKind(*req.Kind, "expense")
+	}
 	if req.Amount != nil {
 		update["amount"] = *req.Amount
 	}
@@ -114,9 +153,16 @@ func (s *ExpenseService) Update(ctx context.Context, userID, id primitive.Object
 		update["date"] = date
 	}
 	if req.Currency != nil {
-		update["currency"] = strings.ToUpper(strings.TrimSpace(*req.Currency))
+		currency := strings.ToUpper(strings.TrimSpace(*req.Currency))
+		if currency == "" {
+			currency = s.cfg.DefaultCurrency
+		}
+		update["currency"] = currency
 	}
 	if req.ExchangeRate != nil {
+		if math.IsNaN(*req.ExchangeRate) || math.IsInf(*req.ExchangeRate, 0) {
+			return types.ExpenseResponse{}, utils.BadRequest("Invalid exchange rate", nil)
+		}
 		update["exchangeRate"] = *req.ExchangeRate
 	}
 	if req.Tags != nil {
@@ -198,4 +244,31 @@ func parseOptionalDate(raw string) (time.Time, error) {
 		return time.Now().UTC(), nil
 	}
 	return utils.ParseTime(raw)
+}
+
+func (s *ExpenseService) Merchants(ctx context.Context, userID primitive.ObjectID, search string) ([]repositories.MerchantSuggestion, error) {
+	return s.expenses.Merchants(ctx, userID, search)
+}
+
+// Duplicate matches are advisory, not a write-blocking constraint: identical
+// purchases on the same day are valid. Compare same currency and same amount
+// to half a cent/paise, and return candidates for user review.
+func (s *ExpenseService) Duplicates(ctx context.Context, userID primitive.ObjectID, amount float64, start, end time.Time, currency, merchant, exclude string) ([]types.ExpenseResponse, error) {
+	filter := repositories.ExpenseFilter{Page: 1, Limit: 30, From: &start, To: &end, MinAmount: new(float64), MaxAmount: new(float64), Currency: currency}
+	*filter.MinAmount = amount - 0.005
+	*filter.MaxAmount = amount + 0.005
+	if merchant != "" {
+		filter.Merchant = merchant
+	}
+	rows, _, err := s.expenses.List(ctx, userID, filter)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]types.ExpenseResponse, 0)
+	for _, row := range rows {
+		if row.ID.Hex() != exclude {
+			out = append(out, types.NewExpenseResponse(row))
+		}
+	}
+	return out, nil
 }

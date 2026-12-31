@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -17,7 +17,7 @@ const ResetPasswordPage = lazy(() => import("@/pages/ResetPasswordPage"));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
-const queryClient = new QueryClient({
+const makeQueryClient = () => new QueryClient({
   defaultOptions: {
     queries: {
       retry: 1,
@@ -28,12 +28,6 @@ const queryClient = new QueryClient({
 });
 
 function Boot() {
-  const hydrate = useAuthStore((state) => state.hydrate);
-
-  useEffect(() => {
-    void hydrate();
-  }, [hydrate]);
-
   return (
     <Suspense fallback={<RouteLoader />}>
       <Routes>
@@ -57,7 +51,10 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   const user = useAuthStore((state) => state.user);
   const loading = useAuthStore((state) => state.loading);
 
+  const error = useAuthStore(state => state.hydrationError);
+  const hydrate = useAuthStore(state => state.hydrate);
   if (loading) return <RouteLoader />;
+  if (error && !user) return <main className="grid min-h-screen place-items-center bg-background px-5"><section className="glass-card max-w-sm p-7 text-center"><h1 className="text-xl font-bold">Connecting to your workspace</h1><p role="status" className="mt-3 text-sm text-muted-foreground">{error}</p><button className="finance-btn primary mt-5 w-full" onClick={()=>void hydrate()}>Retry connection</button><button className="finance-btn mt-2 w-full" onClick={()=>useAuthStore.getState().clearSession()}>Go to sign in</button></section></main>;
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }
@@ -75,9 +72,14 @@ function RouteLoader() {
 
 export default function App() {
   const resolvedTheme = useThemeStore((state) => state.resolvedTheme);
+  const userId = useAuthStore(state => state.user?.id ?? null);
+  const hydrate = useAuthStore(state => state.hydrate);
+  const queryClient = useMemo(makeQueryClient, [userId]);
+  useEffect(() => { void hydrate(); }, [hydrate]);
+  useEffect(() => () => { void queryClient.cancelQueries(); queryClient.clear(); }, [queryClient]);
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider key={userId ?? "signed-out"} client={queryClient}>
       <TooltipProvider>
         <BrowserRouter>
           <Boot />

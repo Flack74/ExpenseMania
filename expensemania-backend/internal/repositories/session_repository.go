@@ -55,3 +55,12 @@ func (r *SessionRepository) RevokeAllForUser(ctx context.Context, userID primiti
 	}, bson.M{"$set": bson.M{"revokedAt": now}})
 	return err
 }
+
+// Atomically revoke one live token; only one concurrent refresh can consume it.
+func (r *SessionRepository) Consume(ctx context.Context, hash string, now time.Time) error {
+	result, err := r.col.UpdateOne(ctx, bson.M{"refreshTokenHash": hash, "expiresAt": bson.M{"$gt": now}, "revokedAt": bson.M{"$exists": false}}, bson.M{"$set": bson.M{"revokedAt": now}})
+	if err == nil && result.ModifiedCount != 1 {
+		return mongo.ErrNoDocuments
+	}
+	return err
+}

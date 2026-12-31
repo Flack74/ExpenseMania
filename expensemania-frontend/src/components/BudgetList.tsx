@@ -1,4 +1,4 @@
-import type { Budget, Category, Expense } from "@/lib/types";
+import type { AnalyticsSummary, Budget, Category, Expense } from "@/lib/types";
 import { activeBudgetsForMonth, computeProgress, TOTAL_CATEGORY } from "@/lib/budgets";
 import { categoryStyle, formatCurrency, getCategory } from "@/lib/categories";
 import { AlertTriangle, Pencil, Plus, Repeat, Target } from "lucide-react";
@@ -6,6 +6,7 @@ import { AlertTriangle, Pencil, Plus, Repeat, Target } from "lucide-react";
 export function BudgetList({
   budgets,
   expenses,
+  summary,
   monthKey,
   onAdd,
   onEdit,
@@ -14,6 +15,7 @@ export function BudgetList({
 }: {
   budgets: Budget[];
   expenses: Expense[];
+  summary?: AnalyticsSummary;
   monthKey: string;
   onAdd: () => void;
   onEdit: (b: Budget) => void;
@@ -21,7 +23,13 @@ export function BudgetList({
   categories?: Category[];
 }) {
   const active = activeBudgetsForMonth(budgets, monthKey);
-  const progress = active.map((b) => computeProgress(b, expenses, monthKey));
+  const progress = active.map((b) => {
+    if(!summary) return computeProgress(b,expenses,monthKey);
+    const spent=b.category===TOTAL_CATEGORY?summary.expenseTotal:summary.categoryBreakdown.find(c=>c.category===b.category)?.total??0;
+    const pct=b.amount>0?spent/b.amount:0;
+    const status: "over"|"warn"|"ok"=pct>=1?"over":pct>=(b.alertThreshold??.8)?"warn":"ok";
+    return {budget:b,spent,remaining:b.amount-spent,pct,status};
+  });
 
   // Sort: total first, then highest pct
   progress.sort((a, b) => {
@@ -31,7 +39,7 @@ export function BudgetList({
   });
 
   return (
-    <section className="animate-fade-up" style={{ animationDelay: "150ms" }}>
+    <section className="finance-budget-list">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Target className="h-4 w-4 text-primary" />
@@ -47,22 +55,22 @@ export function BudgetList({
       </div>
 
       {progress.length === 0 ? (
-        <div className="glass-card flex flex-col items-center gap-2 rounded-[1.35rem] p-5 text-center sm:rounded-3xl sm:p-8">
-          <div className="text-4xl">🎯</div>
+        <div className="finance-empty flex flex-col items-start gap-2 text-left">
+          
           <p className="font-medium">No budgets for this month</p>
           <p className="text-sm text-muted-foreground">Create a budget to track spending against limits.</p>
-          <button onClick={onAdd} className="mt-2 rounded-xl bg-gradient-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+          <button onClick={onAdd} className="finance-btn primary mt-1">
             Create your first budget
           </button>
         </div>
       ) : (
-        <div className="grid gap-2 min-[680px]:grid-cols-2">
+        <div className="finance-budget-rows">
           {progress.map((p) => {
             const isTotal = p.budget.category === TOTAL_CATEGORY;
             const cat = isTotal
               ? { label: "Overall", emoji: "💎", hue: 260 }
               : getCategory(p.budget.category, categories, "expense");
-            const pct = Math.min(100, p.pct * 100);
+            const pct = Math.max(0,Math.min(100, p.pct * 100));
             const barColor =
               p.status === "over"
                 ? "from-destructive to-destructive"
@@ -72,7 +80,7 @@ export function BudgetList({
             return (
               <div
                 key={p.budget.id}
-                className={`glass-card group relative overflow-hidden rounded-2xl p-3 transition-all hover:border-primary/40 sm:p-4 ${
+                className={`finance-budget-row group relative overflow-hidden ${
                   p.status === "over" ? "border-destructive/40" : ""
                 }`}
               >
@@ -99,7 +107,7 @@ export function BudgetList({
                   <button
                     aria-label="Edit budget"
                     onClick={() => onEdit(p.budget)}
-                    className="rounded-lg p-1.5 text-muted-foreground opacity-100 hover:bg-primary/15 hover:text-primary sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100"
+                    className="rounded-lg p-1.5 text-muted-foreground opacity-100 hover:bg-primary/15 hover:text-primary "
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>

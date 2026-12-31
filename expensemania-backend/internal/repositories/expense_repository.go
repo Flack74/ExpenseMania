@@ -24,6 +24,8 @@ type ExpenseFilter struct {
 	Category      string
 	Search        string
 	PaymentMethod string
+	Merchant      string
+	Currency      string
 	Tags          []string
 	MinAmount     *float64
 	MaxAmount     *float64
@@ -102,6 +104,12 @@ func (r *ExpenseRepository) Delete(ctx context.Context, userID, id primitive.Obj
 
 func expenseQuery(userID primitive.ObjectID, filter ExpenseFilter) bson.M {
 	query := bson.M{"userId": userID}
+	if filter.Currency != "" {
+		query["currency"] = filter.Currency
+	}
+	if filter.Merchant != "" {
+		query["merchant"] = bson.M{"$regex": "^" + regexp.QuoteMeta(filter.Merchant) + "$", "$options": "i"}
+	}
 	if filter.Category != "" {
 		query["category"] = filter.Category
 	}
@@ -172,5 +180,34 @@ func expenseSort(sortBy, order string) bson.D {
 	if strings.EqualFold(order, "asc") {
 		direction = 1
 	}
-	return bson.D{{Key: field, Value: direction}}
+	return bson.D{{Key: field, Value: direction}, {Key: "_id", Value: direction}}
+}
+
+type MerchantSuggestion struct {
+	Merchant string `bson:"_id" json:"merchant"`
+	Category string `bson:"category" json:"category"`
+	Count    int    `bson:"count" json:"count"`
+}
+
+// Merchant suggestions use only the current user's expenses and return the
+// latest category as a user-editable hint, never an automatic classification.
+func (r *ExpenseRepository) Merchants(ctx context.Context, userID primitive.ObjectID, search string) ([]MerchantSuggestion, error) {
+	pattern := regexp.QuoteMeta(strings.TrimSpace(search))
+	match := bson.M{"userId": userID, "merchant": bson.M{"$type": "string", "$ne": "", "$regex": pattern, "$options": "i"}}
+	cursor, err := r.col.Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: match}},
+		{{Key: "$sort", Value: bson.D{{Key: "date", Value: -1}, {Key: "_id", Value: -1}}}},
+		{{Key: "$group", Value: bson.M{"_id": "$merchant", "category": bson.M{"$first": "$category"}, "count": bson.M{"$sum": 1}}}},
+		{{Key: "$sort", Value: bson.D{{Key: "count", Value: -1}, {Key: "_id", Value: 1}}}},
+		{{Key: "$limit", Value: 12}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+	out := make([]MerchantSuggestion, 0)
+	if err := cursor.All(ctx, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

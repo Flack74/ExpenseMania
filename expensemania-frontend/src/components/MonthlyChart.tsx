@@ -1,88 +1,37 @@
-import { ResponsiveContainer, ComposedChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend, Line } from "recharts";
-import type { Expense, Income } from "@/lib/types";
+import {useMemo,useState} from "react";
+import type { TrendPoint } from "@/lib/types";
 import { formatCurrency } from "@/lib/categories";
 
-export function MonthlyChart({
-  expenses,
-  income = [],
-  monthDate,
-  currency = "INR",
-}: {
-  expenses: Expense[];
-  income?: Income[];
-  monthDate: Date;
-  currency?: string;
-}) {
-  const year = monthDate.getFullYear();
-  const month = monthDate.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-
-  const data = Array.from({ length: daysInMonth }, (_, i) => ({
-    day: i + 1,
-    expense: 0,
-    income: 0,
-    net: 0,
-  }));
-
-  for (const e of expenses) {
-    const d = new Date(e.date);
-    if (d.getFullYear() === year && d.getMonth() === month) {
-      data[d.getDate() - 1].expense += e.amount;
-    }
-  }
-  for (const item of income) {
-    const d = new Date(item.date);
-    if (d.getFullYear() === year && d.getMonth() === month) {
-      data[d.getDate() - 1].income += item.amount;
-    }
-  }
-  for (const point of data) point.net = point.income - point.expense;
-
-  return (
-    <div className="h-52 w-full sm:h-56">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 8, right: 2, left: -24, bottom: 0 }}>
-          <defs>
-            <linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.95} />
-              <stop offset="100%" stopColor="hsl(var(--secondary))" stopOpacity={0.85} />
-            </linearGradient>
-            <linearGradient id="incomeFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="hsl(var(--success))" stopOpacity={0.9} />
-              <stop offset="100%" stopColor="hsl(var(--success))" stopOpacity={0.45} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-          <XAxis
-            dataKey="day"
-            tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            interval={Math.floor(daysInMonth / 8)}
-          />
-          <YAxis
-            tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            width={40}
-          />
-          <Tooltip
-            cursor={{ fill: "hsl(var(--primary) / 0.08)" }}
-            contentStyle={{
-              background: "hsl(var(--popover))",
-              border: "1px solid hsl(var(--border))",
-              borderRadius: 12,
-              fontSize: 12,
-            }}
-            formatter={(v: number, name: string) => [formatCurrency(v, currency), name === "expense" ? "Expense" : name === "income" ? "Income" : "Net"]}
-            labelFormatter={(d) => `Day ${d}`}
-          />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="expense" fill="url(#expenseFill)" radius={[6, 6, 2, 2]} />
-          <Bar dataKey="income" fill="url(#incomeFill)" radius={[6, 6, 2, 2]} />
-          <Line type="monotone" dataKey="net" stroke="hsl(var(--foreground))" dot={false} strokeWidth={2} />
-        </ComposedChart>
-      </ResponsiveContainer>
+// Native CSS bars avoid loading the analytics chart library on the dashboard.
+export function MonthlyChart({trend,month,currency="INR"}:{trend:TrendPoint[];month:string;currency?:string}){
+ const [mode,setMode]=useState<"spending"|"cash">("spending");
+ const data=useMemo(()=>{
+  const [year,m]=month.split("-").map(Number),days=new Date(Date.UTC(year,m,0)).getUTCDate();
+  const points=new Map(trend.map(t=>[t.period,t]));
+  return Array.from({length:days},(_,i)=>{const day=i+1,p=points.get(month+"-"+String(day).padStart(2,"0"));return {day,expense:p?.expense??0,income:p?.income??0};});
+ },[trend,month]);
+ const series=mode==="cash"?["expense","income"] as const:["expense"] as const;
+ const values=data.flatMap(d=>series.map(k=>d[k]));
+ const max=Math.max(0,...values),min=Math.min(0,...values);
+ const magnitude=Math.max(1,Math.abs(min),max),step=10**Math.floor(Math.log10(magnitude/3)),hi=Math.max(step,Math.ceil(max/step)*step),lo=Math.floor(min/step)*step,span=hi-lo;
+ const ticks=[hi,hi-span/3,hi-span*2/3,lo];
+ const compact=(n:number)=>Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:1}).format(n);
+ return <div className="daily-chart">
+   <div className="daily-chart-controls" role="group" aria-label="Chart series">
+    <button type="button" aria-pressed={mode==="spending"} onClick={()=>setMode("spending")}>Spending</button>
+    <button type="button" aria-pressed={mode==="cash"} onClick={()=>setMode("cash")}>Cash flow</button>
+   </div>
+   <div className="daily-chart-grid" role="img" aria-label={mode==="cash"?"Daily recorded income and spending":"Daily recorded spending"}>
+    <div className="daily-axis" aria-hidden="true">{ticks.map((t,i)=><span key={i}>{compact(t)}</span>)}</div>
+    <div className="daily-plot" aria-hidden="true">
+      <div className="daily-zero" style={{bottom:`${(0-lo)/span*100}%`}}/>
+      {data.map(d=><div key={d.day} className="daily-column">
+        {series.map(k=>{const value=d[k],bottom=(Math.min(0,value)-lo)/span*100,height=Math.abs(value)/span*100;return <span key={k} className={"daily-bar daily-"+k} style={{bottom:`${bottom}%`,height:`${height}%`,width:series.length===2?"40%":"70%",left:series.length===2?(k==="expense"?"6%":"54%"):"15%"}} title={`Day ${d.day}: ${k==="expense"?"Spending":"Income"} ${formatCurrency(value,currency)}`}/>})}
+      </div>)}
     </div>
-  );
+    <div className="daily-labels" aria-hidden="true">{[1,Math.round(data.length/3),Math.round(data.length*2/3),data.length].map((d,i)=><span key={i}>{d}</span>)}</div>
+   </div>
+   <div className="daily-legend"><span><i className="daily-expense"/> Spending</span>{mode==="cash"&&<span><i className="daily-income"/> Income</span>}</div>
+   <span className="sr-only">{data.map(d=>`Day ${d.day}: spending ${formatCurrency(d.expense,currency)}${mode==="cash"?", income "+formatCurrency(d.income,currency):""}.`).join(" ")}</span>
+ </div>
 }

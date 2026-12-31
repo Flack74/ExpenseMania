@@ -43,6 +43,10 @@ func (h *IncomeHandler) Create(c *fiber.Ctx) error {
 	if err := parseBody(c, h.validator, &req); err != nil {
 		return err
 	}
+	req.Date, err = normalizeCalendarDate(c, req.Date)
+	if err != nil {
+		return err
+	}
 	income, err := h.service.Create(c.UserContext(), user, req)
 	if err != nil {
 		return err
@@ -78,6 +82,13 @@ func (h *IncomeHandler) Update(c *fiber.Ctx) error {
 	var req types.IncomeUpdateRequest
 	if err := parseBody(c, h.validator, &req); err != nil {
 		return err
+	}
+	if req.Date != nil {
+		normalized, err := normalizeCalendarDate(c, *req.Date)
+		if err != nil {
+			return err
+		}
+		req.Date = &normalized
 	}
 	income, err := h.service.Update(c.UserContext(), user, id, req)
 	if err != nil {

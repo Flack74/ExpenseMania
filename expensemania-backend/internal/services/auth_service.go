@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -54,6 +55,9 @@ func NewAuthService(
 }
 
 func (s *AuthService) Register(ctx context.Context, req types.RegisterRequest, userAgent, ip string) (AuthResult, error) {
+	if len([]byte(req.Password)) > 72 {
+		return AuthResult{}, utils.BadRequest("Password cannot exceed 72 bytes", nil)
+	}
 	email := utils.NormalizeEmail(req.Email)
 	username := strings.TrimSpace(req.Username)
 	if username == "" {
@@ -78,9 +82,15 @@ func (s *AuthService) Register(ctx context.Context, req types.RegisterRequest, u
 	if currency == "" {
 		currency = s.cfg.DefaultCurrency
 	}
+	if err := utils.ValidateCurrency(currency); err != nil {
+		return AuthResult{}, utils.BadRequest(err.Error(), nil)
+	}
 	timezone := strings.TrimSpace(req.Timezone)
 	if timezone == "" {
 		timezone = s.cfg.DefaultTimezone
+	}
+	if _, err := time.LoadLocation(timezone); err != nil || timezone == "Local" {
+		return AuthResult{}, utils.BadRequest("Invalid timezone", nil)
 	}
 	user := models.User{
 		Username:           username,
@@ -111,6 +121,16 @@ func (s *AuthService) Login(ctx context.Context, req types.LoginRequest, userAge
 		}
 		return AuthResult{}, err
 	}
+	unlock := utils.LockAccount(user.ID, false)
+	defer unlock()
+	// The account might have been removed while login waited for a lock.
+	user, err = s.users.FindByID(ctx, user.ID)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return AuthResult{}, utils.Unauthorized("Invalid credentials")
+	}
+	if err != nil {
+		return AuthResult{}, err
+	}
 	if !utils.ComparePassword(user.PasswordHash, req.Password) {
 		return AuthResult{}, utils.Unauthorized("Invalid credentials")
 	}
@@ -137,6 +157,8 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, userAgent, ip s
 	if err != nil {
 		return AuthResult{}, utils.Unauthorized("Invalid refresh token")
 	}
+	unlock := utils.LockAccount(userID, false)
+	defer unlock()
 	tokenHash := utils.HashToken(refreshToken)
 	session, err := s.sessions.FindActiveByTokenHash(ctx, tokenHash, time.Now().UTC())
 	if err != nil {
@@ -155,7 +177,13 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken, userAgent, ip s
 		}
 		return AuthResult{}, err
 	}
-	if err := s.sessions.RevokeByTokenHash(ctx, tokenHash); err != nil {
+	if user.PasswordVersion != claims.PasswordVersion {
+		return AuthResult{}, utils.Unauthorized("Session expired; sign in again")
+	}
+	if err := s.sessions.Consume(ctx, tokenHash, time.Now().UTC()); err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return AuthResult{}, utils.Unauthorized("Refresh token has expired or was revoked")
+		}
 		return AuthResult{}, err
 	}
 	return s.issueTokens(ctx, user, userAgent, ip)
@@ -169,12 +197,24 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 }
 
 func (s *AuthService) ForgotPassword(ctx context.Context, req types.ForgotPasswordRequest) error {
+	if !s.mailer.Configured() {
+		return utils.NewAppError(503, "PASSWORD_RESET_UNAVAILABLE", "Password reset email is temporarily unavailable", nil)
+	}
 	email := utils.NormalizeEmail(req.Email)
 	user, err := s.users.FindByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
 			return nil
 		}
+		return err
+	}
+	unlock := utils.LockAccount(user.ID, false)
+	defer unlock()
+	user, err = s.users.FindByID(ctx, user.ID)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	rawToken, err := utils.SecureToken(40)
@@ -195,7 +235,11 @@ func (s *AuthService) ForgotPassword(ctx context.Context, req types.ForgotPasswo
 	if err != nil {
 		return err
 	}
-	return s.mailer.SendPasswordReset(user.Email, resetURL)
+	if err := s.mailer.SendPasswordReset(user.Email, resetURL); err != nil {
+		// Avoid revealing existing accounts or leaking email/reset links in logs.
+		slog.Warn("password_reset_delivery_failed")
+	}
+	return nil
 }
 
 func (s *AuthService) ResetPassword(ctx context.Context, req types.ResetPasswordRequest) error {
@@ -205,6 +249,18 @@ func (s *AuthService) ResetPassword(ctx context.Context, req types.ResetPassword
 			return utils.BadRequest("Reset token is invalid or expired", nil)
 		}
 		return err
+	}
+	unlock := utils.LockAccount(reset.UserID, true)
+	defer unlock()
+	reset, err = s.resets.FindActiveByHash(ctx, utils.HashToken(req.Token), time.Now().UTC())
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return utils.BadRequest("Reset token is invalid or expired", nil)
+	}
+	if err != nil {
+		return err
+	}
+	if len([]byte(req.NewPassword)) > 72 {
+		return utils.BadRequest("Password cannot exceed 72 bytes", nil)
 	}
 	hash, err := utils.HashPassword(req.NewPassword)
 	if err != nil {
@@ -223,7 +279,7 @@ func (s *AuthService) ResetPassword(ctx context.Context, req types.ResetPassword
 }
 
 func (s *AuthService) issueTokens(ctx context.Context, user models.User, userAgent, ip string) (AuthResult, error) {
-	pair, err := s.tokens.CreatePair(user.ID, user.Email)
+	pair, err := s.tokens.CreatePair(user.ID, user.Email, user.PasswordVersion)
 	if err != nil {
 		return AuthResult{}, err
 	}

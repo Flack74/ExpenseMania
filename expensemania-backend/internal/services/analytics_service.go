@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"expensemania-backend/internal/models"
 	"expensemania-backend/internal/repositories"
 	"expensemania-backend/internal/utils"
 
@@ -21,6 +22,9 @@ type AnalyticsService struct {
 }
 
 type DashboardResponse struct {
+	MerchantBreakdown  []MerchantBreakdown `json:"merchantBreakdown,omitempty"`
+	Currency           string              `json:"currency"`
+	MonthlyRefunds     float64             `json:"monthlyRefunds"`
 	TotalBalance       float64             `json:"totalBalance"`
 	RemainingBalance   float64             `json:"remainingBalance"`
 	TotalExpenses      float64             `json:"totalExpenses"`
@@ -39,6 +43,9 @@ type DashboardResponse struct {
 }
 
 type AnalyticsResponse struct {
+	MerchantBreakdown  []MerchantBreakdown `json:"merchantBreakdown,omitempty"`
+	Currency           string              `json:"currency"`
+	RefundTotal        float64             `json:"refundTotal"`
 	Period             string              `json:"period"`
 	Start              time.Time           `json:"start"`
 	End                time.Time           `json:"end"`
@@ -57,6 +64,7 @@ type AnalyticsResponse struct {
 type TransactionItem struct {
 	ID       string    `json:"id"`
 	Type     string    `json:"type"`
+	Kind     string    `json:"kind"`
 	Title    string    `json:"title"`
 	Category string    `json:"category"`
 	Amount   float64   `json:"amount"`
@@ -78,6 +86,12 @@ type CategoryBreakdown struct {
 	Percent  float64 `json:"percent"`
 }
 
+type MerchantBreakdown struct {
+	Merchant string  `json:"merchant"`
+	Total    float64 `json:"total"`
+	Count    int     `json:"count"`
+}
+
 type BudgetAlert struct {
 	BudgetID  string  `json:"budgetId"`
 	Category  string  `json:"category"`
@@ -93,35 +107,45 @@ func NewAnalyticsService(expenses *repositories.ExpenseRepository, income *repos
 	return &AnalyticsService{expenses: expenses, income: income, budgets: budgets}
 }
 
-func (s *AnalyticsService) Dashboard(ctx context.Context, userID primitive.ObjectID) (DashboardResponse, error) {
-	now := time.Now().UTC()
-	monthStart, monthEnd := utils.MonthRange(now.Year(), now.Month())
+func (s *AnalyticsService) Dashboard(ctx context.Context, userID primitive.ObjectID, loc *time.Location, scope ReportScope) (DashboardResponse, error) {
+	now := time.Now().In(loc)
+	monthStart, monthEnd := utils.MonthRangeIn(now.Year(), now.Month(), loc)
 
-	allExpenses, _, err := s.sum(ctx, s.expenses.Collection(), userID, nil, nil)
+	allExpenses, _, err := s.sum(ctx, s.expenses.Collection(), userID, nil, nil, scope, "expense")
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	allIncome, _, err := s.sum(ctx, s.income.Collection(), userID, nil, nil)
+	allIncome, _, err := s.sum(ctx, s.income.Collection(), userID, nil, nil, scope, "income")
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	monthlyExpense, monthlyExpenseCount, err := s.sum(ctx, s.expenses.Collection(), userID, &monthStart, &monthEnd)
+	monthlyExpense, monthlyExpenseCount, err := s.sum(ctx, s.expenses.Collection(), userID, &monthStart, &monthEnd, scope, "expense")
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	monthlyIncome, _, err := s.sum(ctx, s.income.Collection(), userID, &monthStart, &monthEnd)
+	monthlyIncome, _, err := s.sum(ctx, s.income.Collection(), userID, &monthStart, &monthEnd, scope, "income")
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	breakdown, err := s.categoryBreakdown(ctx, userID, monthStart, monthEnd)
+	allRefunds, _, err := s.sum(ctx, s.income.Collection(), userID, nil, nil, scope, "refund")
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	incomeDistribution, err := s.incomeDistribution(ctx, userID, monthStart, monthEnd)
+	monthlyRefunds, _, err := s.sum(ctx, s.income.Collection(), userID, &monthStart, &monthEnd, scope, "refund")
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	trend, err := s.trend(ctx, userID, monthStart, monthEnd, "%Y-%m-%d")
+	allExpenses = utils.RoundMoney(allExpenses-allRefunds, scope.Currency)
+	monthlyExpense = utils.RoundMoney(monthlyExpense-monthlyRefunds, scope.Currency)
+	breakdown, err := s.categoryBreakdown(ctx, userID, monthStart, monthEnd, scope)
+	if err != nil {
+		return DashboardResponse{}, err
+	}
+	incomeDistribution, err := s.incomeDistribution(ctx, userID, monthStart, monthEnd, scope)
+	if err != nil {
+		return DashboardResponse{}, err
+	}
+	trend, err := s.trend(ctx, userID, monthStart, monthEnd, "%Y-%m-%d", scope)
 	if err != nil {
 		return DashboardResponse{}, err
 	}
@@ -129,14 +153,21 @@ func (s *AnalyticsService) Dashboard(ctx context.Context, userID primitive.Objec
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	alerts, err := s.budgetAlerts(ctx, userID, now.Format("2006-01"), monthlyExpense, breakdown)
+	alerts, err := s.budgetAlerts(ctx, userID, now.Format("2006-01"), monthlyExpense, breakdown, scope)
 	if err != nil {
 		return DashboardResponse{}, err
 	}
-	remaining := allIncome - allExpenses
-	monthlySavings := monthlyIncome - monthlyExpense
+	merchants, err := s.merchantBreakdown(ctx, userID, monthStart, monthEnd, scope)
+	if err != nil {
+		return DashboardResponse{}, err
+	}
+	remaining := utils.RoundMoney(allIncome-allExpenses, scope.Currency)
+	monthlySavings := utils.RoundMoney(monthlyIncome-monthlyExpense, scope.Currency)
 	return DashboardResponse{
-		TotalBalance:       allIncome - allExpenses,
+		MerchantBreakdown:  merchants,
+		Currency:           scope.Currency,
+		MonthlyRefunds:     monthlyRefunds,
+		TotalBalance:       remaining,
 		RemainingBalance:   remaining,
 		TotalExpenses:      allExpenses,
 		MonthlySpending:    monthlyExpense,
@@ -154,49 +185,61 @@ func (s *AnalyticsService) Dashboard(ctx context.Context, userID primitive.Objec
 	}, nil
 }
 
-func (s *AnalyticsService) Monthly(ctx context.Context, userID primitive.ObjectID, year int, month time.Month) (AnalyticsResponse, error) {
-	start, end := utils.MonthRange(year, month)
-	return s.period(ctx, userID, "monthly", start, end, "%Y-%m-%d")
+func (s *AnalyticsService) Monthly(ctx context.Context, userID primitive.ObjectID, year int, month time.Month, loc *time.Location, scope ReportScope) (AnalyticsResponse, error) {
+	start, end := utils.MonthRangeIn(year, month, loc)
+	return s.period(ctx, userID, "monthly", start, end, "%Y-%m-%d", scope)
 }
 
-func (s *AnalyticsService) Weekly(ctx context.Context, userID primitive.ObjectID, anchor time.Time) (AnalyticsResponse, error) {
-	start, end := utils.WeekRange(anchor)
-	return s.period(ctx, userID, "weekly", start, end, "%Y-%m-%d")
+func (s *AnalyticsService) Weekly(ctx context.Context, userID primitive.ObjectID, anchor time.Time, loc *time.Location, scope ReportScope) (AnalyticsResponse, error) {
+	start, end := utils.WeekRangeIn(anchor, loc)
+	return s.period(ctx, userID, "weekly", start, end, "%Y-%m-%d", scope)
 }
 
-func (s *AnalyticsService) Yearly(ctx context.Context, userID primitive.ObjectID, year int) (AnalyticsResponse, error) {
-	start, end := utils.YearRange(year)
-	return s.period(ctx, userID, "yearly", start, end, "%Y-%m")
+func (s *AnalyticsService) Yearly(ctx context.Context, userID primitive.ObjectID, year int, loc *time.Location, scope ReportScope) (AnalyticsResponse, error) {
+	start, end := utils.YearRangeIn(year, loc)
+	return s.period(ctx, userID, "yearly", start, end, "%Y-%m", scope)
 }
 
-func (s *AnalyticsService) period(ctx context.Context, userID primitive.ObjectID, name string, start, end time.Time, format string) (AnalyticsResponse, error) {
-	expenseTotal, expenseCount, err := s.sum(ctx, s.expenses.Collection(), userID, &start, &end)
+func (s *AnalyticsService) period(ctx context.Context, userID primitive.ObjectID, name string, start, end time.Time, format string, scope ReportScope) (AnalyticsResponse, error) {
+	expenseTotal, expenseCount, err := s.sum(ctx, s.expenses.Collection(), userID, &start, &end, scope, "expense")
 	if err != nil {
 		return AnalyticsResponse{}, err
 	}
-	incomeTotal, incomeCount, err := s.sum(ctx, s.income.Collection(), userID, &start, &end)
+	incomeTotal, incomeCount, err := s.sum(ctx, s.income.Collection(), userID, &start, &end, scope, "income")
 	if err != nil {
 		return AnalyticsResponse{}, err
 	}
-	breakdown, err := s.categoryBreakdown(ctx, userID, start, end)
+	refunds, _, err := s.sum(ctx, s.income.Collection(), userID, &start, &end, scope, "refund")
 	if err != nil {
 		return AnalyticsResponse{}, err
 	}
-	incomeDistribution, err := s.incomeDistribution(ctx, userID, start, end)
+	expenseTotal = utils.RoundMoney(expenseTotal-refunds, scope.Currency)
+	breakdown, err := s.categoryBreakdown(ctx, userID, start, end, scope)
 	if err != nil {
 		return AnalyticsResponse{}, err
 	}
-	trend, err := s.trend(ctx, userID, start, end, format)
+	incomeDistribution, err := s.incomeDistribution(ctx, userID, start, end, scope)
+	if err != nil {
+		return AnalyticsResponse{}, err
+	}
+	trend, err := s.trend(ctx, userID, start, end, format, scope)
+	if err != nil {
+		return AnalyticsResponse{}, err
+	}
+	merchants, err := s.merchantBreakdown(ctx, userID, start, end, scope)
 	if err != nil {
 		return AnalyticsResponse{}, err
 	}
 	return AnalyticsResponse{
+		MerchantBreakdown:  merchants,
+		Currency:           scope.Currency,
+		RefundTotal:        refunds,
 		Period:             name,
 		Start:              start,
 		End:                end,
 		ExpenseTotal:       expenseTotal,
 		IncomeTotal:        incomeTotal,
-		NetSavings:         incomeTotal - expenseTotal,
+		NetSavings:         utils.RoundMoney(incomeTotal-expenseTotal, scope.Currency),
 		SavingsPercentage:  savingsPercentage(incomeTotal, expenseTotal),
 		ExpenseCount:       expenseCount,
 		IncomeCount:        incomeCount,
@@ -207,8 +250,8 @@ func (s *AnalyticsService) period(ctx context.Context, userID primitive.ObjectID
 	}, nil
 }
 
-func (s *AnalyticsService) sum(ctx context.Context, col *mongo.Collection, userID primitive.ObjectID, start, end *time.Time) (float64, int, error) {
-	match := bson.M{"userId": userID}
+func (s *AnalyticsService) sum(ctx context.Context, col *mongo.Collection, userID primitive.ObjectID, start, end *time.Time, scope ReportScope, kind string) (float64, int, error) {
+	match := scope.match(userID, kind)
 	if start != nil || end != nil {
 		date := bson.M{}
 		if start != nil {
@@ -237,56 +280,99 @@ func (s *AnalyticsService) sum(ctx context.Context, col *mongo.Collection, userI
 	if len(rows) == 0 {
 		return 0, 0, nil
 	}
-	return rows[0].Total, rows[0].Count, nil
+	return utils.RoundMoney(rows[0].Total, scope.Currency), rows[0].Count, nil
 }
 
-func (s *AnalyticsService) categoryBreakdown(ctx context.Context, userID primitive.ObjectID, start, end time.Time) ([]CategoryBreakdown, error) {
-	match := bson.M{"userId": userID, "date": bson.M{"$gte": start, "$lt": end}}
-	cursor, err := s.expenses.Collection().Aggregate(ctx, mongo.Pipeline{
+func (s *AnalyticsService) categoryBreakdown(ctx context.Context, userID primitive.ObjectID, start, end time.Time, scope ReportScope) ([]CategoryBreakdown, error) {
+	expenses, err := groupedTotals(ctx, s.expenses.Collection(), userID, start, end, scope, "expense", "$category")
+	if err != nil {
+		return nil, err
+	}
+	refunds, err := groupedTotals(ctx, s.income.Collection(), userID, start, end, scope, "refund", "$category")
+	if err != nil {
+		return nil, err
+	}
+	return netBreakdown(expenses, refunds, scope.Currency), nil
+}
+
+type groupRow struct {
+	ID    string  `bson:"_id"`
+	Total float64 `bson:"total"`
+	Count int     `bson:"count"`
+}
+
+func groupedTotals(ctx context.Context, col *mongo.Collection, userID primitive.ObjectID, start, end time.Time, scope ReportScope, kind, field string) ([]groupRow, error) {
+	match := scope.match(userID, kind)
+	match["date"] = bson.M{"$gte": start, "$lt": end}
+	cursor, err := col.Aggregate(ctx, mongo.Pipeline{
 		{{Key: "$match", Value: match}},
-		{{Key: "$group", Value: bson.M{"_id": "$category", "total": bson.M{"$sum": "$amount"}, "count": bson.M{"$sum": 1}}}},
-		{{Key: "$sort", Value: bson.M{"total": -1}}},
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"$ifNull": []any{field, "Other"}}, "total": bson.M{"$sum": "$amount"}, "count": bson.M{"$sum": 1}}}},
 	})
 	if err != nil {
 		return nil, err
 	}
 	defer cursor.Close(ctx)
-	var rows []struct {
-		ID    string  `bson:"_id"`
-		Total float64 `bson:"total"`
-		Count int     `bson:"count"`
-	}
+	var rows []groupRow
 	if err := cursor.All(ctx, &rows); err != nil {
 		return nil, err
 	}
-	total := 0.0
-	for _, row := range rows {
-		total += row.Total
-	}
-	breakdown := make([]CategoryBreakdown, 0, len(rows))
-	for _, row := range rows {
-		percent := 0.0
-		if total > 0 {
-			percent = row.Total / total
-		}
-		breakdown = append(breakdown, CategoryBreakdown{
-			Category: row.ID,
-			Total:    row.Total,
-			Count:    row.Count,
-			Percent:  percent,
-		})
-	}
-	return breakdown, nil
+	return rows, nil
 }
 
-func (s *AnalyticsService) trend(ctx context.Context, userID primitive.ObjectID, start, end time.Time, format string) ([]TrendPoint, error) {
-	expenses, err := bucketTotals(ctx, s.expenses.Collection(), userID, start, end, format)
+func netBreakdown(expenses, refunds []groupRow, currency string) []CategoryBreakdown {
+	byCategory := make(map[string]CategoryBreakdown)
+	for _, row := range expenses {
+		item := byCategory[row.ID]
+		item.Category = row.ID
+		item.Total = utils.RoundMoney(item.Total+row.Total, currency)
+		item.Count += row.Count
+		byCategory[row.ID] = item
+	}
+	for _, row := range refunds {
+		item := byCategory[row.ID]
+		item.Category = row.ID
+		item.Total = utils.RoundMoney(item.Total-row.Total, currency)
+		byCategory[row.ID] = item
+	}
+	// Fractions of positive net categories only; refund-only categories remain
+	// visible with a signed net amount, but never make a negative pie slice.
+	total := 0.0
+	for _, item := range byCategory {
+		if item.Total > 0 {
+			total += item.Total
+		}
+	}
+	out := make([]CategoryBreakdown, 0, len(byCategory))
+	for _, item := range byCategory {
+		if total > 0 && item.Total > 0 {
+			item.Percent = item.Total / total
+		}
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Total == out[j].Total {
+			return out[i].Category < out[j].Category
+		}
+		return out[i].Total > out[j].Total
+	})
+	return out
+}
+
+func (s *AnalyticsService) trend(ctx context.Context, userID primitive.ObjectID, start, end time.Time, format string, scope ReportScope) ([]TrendPoint, error) {
+	expenses, err := bucketTotals(ctx, s.expenses.Collection(), userID, start, end, format, scope, "expense")
 	if err != nil {
 		return nil, err
 	}
-	income, err := bucketTotals(ctx, s.income.Collection(), userID, start, end, format)
+	income, err := bucketTotals(ctx, s.income.Collection(), userID, start, end, format, scope, "income")
 	if err != nil {
 		return nil, err
+	}
+	refunds, err := bucketTotals(ctx, s.income.Collection(), userID, start, end, format, scope, "refund")
+	if err != nil {
+		return nil, err
+	}
+	for key, amount := range refunds {
+		expenses[key] = utils.RoundMoney(expenses[key]-amount, scope.Currency)
 	}
 	keys := make(map[string]struct{})
 	for key := range expenses {
@@ -302,59 +388,31 @@ func (s *AnalyticsService) trend(ctx context.Context, userID primitive.ObjectID,
 	sort.Strings(periods)
 	points := make([]TrendPoint, 0, len(periods))
 	for _, period := range periods {
-		points = append(points, TrendPoint{Period: period, Expense: expenses[period], Income: income[period], Net: income[period] - expenses[period]})
+		points = append(points, TrendPoint{Period: period, Expense: expenses[period], Income: income[period], Net: utils.RoundMoney(income[period]-expenses[period], scope.Currency)})
 	}
 	return points, nil
 }
 
-func (s *AnalyticsService) incomeDistribution(ctx context.Context, userID primitive.ObjectID, start, end time.Time) ([]CategoryBreakdown, error) {
-	match := bson.M{"userId": userID, "date": bson.M{"$gte": start, "$lt": end}}
-	cursor, err := s.income.Collection().Aggregate(ctx, mongo.Pipeline{
-		{{Key: "$match", Value: match}},
-		{{Key: "$group", Value: bson.M{"_id": "$source", "total": bson.M{"$sum": "$amount"}, "count": bson.M{"$sum": 1}}}},
-		{{Key: "$sort", Value: bson.M{"total": -1}}},
-	})
+func (s *AnalyticsService) incomeDistribution(ctx context.Context, userID primitive.ObjectID, start, end time.Time, scope ReportScope) ([]CategoryBreakdown, error) {
+	rows, err := groupedTotals(ctx, s.income.Collection(), userID, start, end, scope, "income", "$source")
 	if err != nil {
 		return nil, err
 	}
-	defer cursor.Close(ctx)
-	var rows []struct {
-		ID    string  `bson:"_id"`
-		Total float64 `bson:"total"`
-		Count int     `bson:"count"`
-	}
-	if err := cursor.All(ctx, &rows); err != nil {
-		return nil, err
-	}
-	total := 0.0
-	for _, row := range rows {
-		total += row.Total
-	}
-	breakdown := make([]CategoryBreakdown, 0, len(rows))
-	for _, row := range rows {
-		percent := 0.0
-		if total > 0 {
-			percent = row.Total / total
+	for i := range rows {
+		if rows[i].ID == "" {
+			rows[i].ID = "Other"
 		}
-		label := row.ID
-		if label == "" {
-			label = "Other"
-		}
-		breakdown = append(breakdown, CategoryBreakdown{
-			Category: label,
-			Total:    row.Total,
-			Count:    row.Count,
-			Percent:  percent,
-		})
 	}
-	return breakdown, nil
+	return netBreakdown(rows, nil, scope.Currency), nil
 }
 
-func bucketTotals(ctx context.Context, col *mongo.Collection, userID primitive.ObjectID, start, end time.Time, format string) (map[string]float64, error) {
+func bucketTotals(ctx context.Context, col *mongo.Collection, userID primitive.ObjectID, start, end time.Time, format string, scope ReportScope, kind string) (map[string]float64, error) {
+	match := scope.match(userID, kind)
+	match["date"] = bson.M{"$gte": start, "$lt": end}
 	cursor, err := col.Aggregate(ctx, mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"userId": userID, "date": bson.M{"$gte": start, "$lt": end}}}},
+		{{Key: "$match", Value: match}},
 		{{Key: "$group", Value: bson.M{
-			"_id":   bson.M{"$dateToString": bson.M{"format": format, "date": "$date"}},
+			"_id":   bson.M{"$dateToString": bson.M{"format": format, "date": "$date", "timezone": start.Location().String()}},
 			"total": bson.M{"$sum": "$amount"},
 		}}},
 		{{Key: "$sort", Value: bson.M{"_id": 1}}},
@@ -372,17 +430,17 @@ func bucketTotals(ctx context.Context, col *mongo.Collection, userID primitive.O
 	}
 	out := make(map[string]float64, len(rows))
 	for _, row := range rows {
-		out[row.ID] = row.Total
+		out[row.ID] = utils.RoundMoney(row.Total, scope.Currency)
 	}
 	return out, nil
 }
 
 func (s *AnalyticsService) recentTransactions(ctx context.Context, userID primitive.ObjectID) ([]TransactionItem, error) {
-	expenses, _, err := s.expenses.List(ctx, userID, repositories.ExpenseFilter{Page: 1, Limit: 5, SortBy: "date", SortOrder: "desc"})
+	expenses, _, err := s.expenses.List(ctx, userID, repositories.ExpenseFilter{Page: 1, Limit: 10, SortBy: "date", SortOrder: "desc"})
 	if err != nil {
 		return nil, err
 	}
-	incomes, _, err := s.income.List(ctx, userID, repositories.IncomeFilter{Page: 1, Limit: 5})
+	incomes, _, err := s.income.List(ctx, userID, repositories.IncomeFilter{Page: 1, Limit: 10})
 	if err != nil {
 		return nil, err
 	}
@@ -393,8 +451,8 @@ func (s *AnalyticsService) recentTransactions(ctx context.Context, userID primit
 			title = expense.Category
 		}
 		items = append(items, TransactionItem{
-			ID:       expense.ID.Hex(),
-			Type:     "expense",
+			ID:   expense.ID.Hex(),
+			Type: "expense", Kind: models.TransactionKind(expense.Kind, "expense"),
 			Title:    title,
 			Category: expense.Category,
 			Amount:   expense.Amount,
@@ -408,8 +466,8 @@ func (s *AnalyticsService) recentTransactions(ctx context.Context, userID primit
 			title = income.Category
 		}
 		items = append(items, TransactionItem{
-			ID:       income.ID.Hex(),
-			Type:     "income",
+			ID:   income.ID.Hex(),
+			Type: "income", Kind: models.TransactionKind(income.Kind, "income"),
 			Title:    title,
 			Category: income.Category,
 			Amount:   income.Amount,
@@ -418,6 +476,9 @@ func (s *AnalyticsService) recentTransactions(ctx context.Context, userID primit
 		})
 	}
 	sort.Slice(items, func(i, j int) bool {
+		if items[i].Date.Equal(items[j].Date) {
+			return items[i].ID > items[j].ID
+		}
 		return items[i].Date.After(items[j].Date)
 	})
 	if len(items) > 10 {
@@ -426,7 +487,7 @@ func (s *AnalyticsService) recentTransactions(ctx context.Context, userID primit
 	return items, nil
 }
 
-func (s *AnalyticsService) budgetAlerts(ctx context.Context, userID primitive.ObjectID, monthKey string, monthlyTotal float64, breakdown []CategoryBreakdown) ([]BudgetAlert, error) {
+func (s *AnalyticsService) budgetAlerts(ctx context.Context, userID primitive.ObjectID, monthKey string, monthlyTotal float64, breakdown []CategoryBreakdown, scope ReportScope) ([]BudgetAlert, error) {
 	budgets, err := s.budgets.ListActiveForMonth(ctx, userID, monthKey)
 	if err != nil {
 		return nil, err
@@ -437,6 +498,9 @@ func (s *AnalyticsService) budgetAlerts(ctx context.Context, userID primitive.Ob
 	}
 	alerts := make([]BudgetAlert, 0, len(budgets))
 	for _, budget := range budgets {
+		if !scope.includesCurrency(budget.Currency) {
+			continue
+		}
 		spent := spentByCategory[budget.Category]
 		if budget.Category == "__total__" {
 			spent = monthlyTotal
@@ -457,9 +521,9 @@ func (s *AnalyticsService) budgetAlerts(ctx context.Context, userID primitive.Ob
 		alerts = append(alerts, BudgetAlert{
 			BudgetID:  budget.ID.Hex(),
 			Category:  budget.Category,
-			Limit:     budget.Amount,
+			Limit:     utils.RoundMoney(budget.Amount, scope.Currency),
 			Spent:     spent,
-			Remaining: budget.Amount - spent,
+			Remaining: utils.RoundMoney(budget.Amount-spent, scope.Currency),
 			Percent:   percent,
 			Status:    status,
 			Threshold: budget.AlertThreshold,
@@ -475,7 +539,7 @@ func buildInsights(expenseTotal, incomeTotal float64, expenseCount int, alerts [
 		insights = append(insights, fmt.Sprintf("Savings rate is %.1f%% for this period.", rate*100))
 	}
 	if expenseCount > 0 {
-		insights = append(insights, fmt.Sprintf("Average transaction size is %.2f.", expenseTotal/float64(expenseCount)))
+		insights = append(insights, fmt.Sprintf("Average net spending per expense is %.2f.", expenseTotal/float64(expenseCount)))
 	}
 	if len(alerts) > 0 {
 		insights = append(insights, fmt.Sprintf("%d budget alert(s) need attention.", len(alerts)))
@@ -491,4 +555,31 @@ func savingsPercentage(incomeTotal, expenseTotal float64) float64 {
 		return 0
 	}
 	return (incomeTotal - expenseTotal) / incomeTotal
+}
+
+// Gross purchases by named merchant. Refunds lack reliable merchant linkage,
+// so they remain in category/net analytics rather than being guessed here.
+func (s *AnalyticsService) merchantBreakdown(ctx context.Context, userID primitive.ObjectID, start, end time.Time, scope ReportScope) ([]MerchantBreakdown, error) {
+	match := scope.match(userID, "expense")
+	match["date"] = bson.M{"$gte": start, "$lt": end}
+	match["merchant"] = bson.M{"$type": "string", "$ne": ""}
+	cursor, err := s.expenses.Collection().Aggregate(ctx, mongo.Pipeline{
+		{{Key: "$match", Value: match}},
+		{{Key: "$sort", Value: bson.D{{Key: "date", Value: -1}, {Key: "_id", Value: -1}}}},
+		{{Key: "$group", Value: bson.M{"_id": bson.M{"$toLower": "$merchant"}, "merchant": bson.M{"$first": "$merchant"}, "total": bson.M{"$sum": "$amount"}, "count": bson.M{"$sum": 1}}}},
+		{{Key: "$sort", Value: bson.D{{Key: "total", Value: -1}, {Key: "_id", Value: 1}}}},
+		{{Key: "$limit", Value: 20}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+	var out []MerchantBreakdown
+	if err := cursor.All(ctx, &out); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Total = utils.RoundMoney(out[i].Total, scope.Currency)
+	}
+	return out, nil
 }

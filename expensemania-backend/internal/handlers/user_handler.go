@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"expensemania-backend/internal/auth"
+	"expensemania-backend/internal/config"
 	"expensemania-backend/internal/services"
 	"expensemania-backend/internal/types"
 	"expensemania-backend/internal/utils"
@@ -12,10 +14,11 @@ import (
 type UserHandler struct {
 	service   *services.UserService
 	validator *validators.Validator
+	cfg       config.Config
 }
 
-func NewUserHandler(service *services.UserService, validator *validators.Validator) *UserHandler {
-	return &UserHandler{service: service, validator: validator}
+func NewUserHandler(service *services.UserService, validator *validators.Validator, cfg config.Config) *UserHandler {
+	return &UserHandler{service: service, validator: validator, cfg: cfg}
 }
 
 func (h *UserHandler) Profile(c *fiber.Ctx) error {
@@ -44,4 +47,20 @@ func (h *UserHandler) UpdateProfile(c *fiber.Ctx) error {
 		return err
 	}
 	return utils.JSON(c, fiber.StatusOK, fiber.Map{"user": user})
+}
+
+func (h *UserHandler) DeleteAccount(c *fiber.Ctx) error {
+	id, err := userID(c)
+	if err != nil {
+		return err
+	}
+	var req types.DeleteAccountRequest
+	if err := parseBody(c, h.validator, &req); err != nil {
+		return err
+	}
+	if err := h.service.DeleteAccount(c.UserContext(), id, req.Password); err != nil {
+		return err
+	}
+	auth.ClearTokenCookies(c, h.cfg)
+	return utils.JSON(c, fiber.StatusOK, fiber.Map{"deleted": true})
 }

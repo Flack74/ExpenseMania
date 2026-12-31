@@ -26,3 +26,11 @@ func ObjectIDHex(id primitive.ObjectID) string {
 	}
 	return id.Hex()
 }
+
+// Legacy transactions predate classification; retain their original behavior.
+func TransactionKind(kind, fallback string) string {
+	if kind == "" {
+		return fallback
+	}
+	return kind
+}

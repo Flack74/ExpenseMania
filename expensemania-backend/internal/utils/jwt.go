@@ -8,9 +8,10 @@ import (
 )
 
 type TokenClaims struct {
-	UserID string `json:"sub"`
-	Email  string `json:"email"`
-	Type   string `json:"typ"`
+	UserID          string `json:"sub"`
+	Email           string `json:"email"`
+	Type            string `json:"typ"`
+	PasswordVersion int64  `json:"pv,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -38,16 +39,16 @@ func NewTokenMaker(accessSecret, refreshSecret string, accessTTL, refreshTTL tim
 	}
 }
 
-func (m TokenMaker) CreatePair(userID primitive.ObjectID, email string) (TokenPair, error) {
+func (m TokenMaker) CreatePair(userID primitive.ObjectID, email string, version int64) (TokenPair, error) {
 	now := time.Now().UTC()
 	accessExpires := now.Add(m.accessTTL)
 	refreshExpires := now.Add(m.refreshTTL)
 
-	access, err := m.sign(userID.Hex(), email, "access", accessExpires, m.accessSecret)
+	access, err := m.sign(userID.Hex(), email, "access", accessExpires, m.accessSecret, version)
 	if err != nil {
 		return TokenPair{}, err
 	}
-	refresh, err := m.sign(userID.Hex(), email, "refresh", refreshExpires, m.refreshSecret)
+	refresh, err := m.sign(userID.Hex(), email, "refresh", refreshExpires, m.refreshSecret, version)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -68,11 +69,12 @@ func (m TokenMaker) ValidateRefresh(tokenString string) (*TokenClaims, error) {
 	return m.validate(tokenString, "refresh", m.refreshSecret)
 }
 
-func (m TokenMaker) sign(userID, email, tokenType string, expiresAt time.Time, secret []byte) (string, error) {
+func (m TokenMaker) sign(userID, email, tokenType string, expiresAt time.Time, secret []byte, version int64) (string, error) {
 	claims := TokenClaims{
-		UserID: userID,
-		Email:  email,
-		Type:   tokenType,
+		UserID:          userID,
+		Email:           email,
+		Type:            tokenType,
+		PasswordVersion: version,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   userID,
 			ExpiresAt: jwt.NewNumericDate(expiresAt),

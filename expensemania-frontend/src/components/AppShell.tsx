@@ -1,206 +1,66 @@
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  BarChart3,
-  FolderKanban,
-  History,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Settings,
-  TrendingUp,
-  Wallet,
-  X,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { BarChart3, FolderKanban, History, LayoutDashboard, LogOut, MoreHorizontal, Settings, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { toast } from "sonner";
+import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useAuthStore } from "@/stores/auth";
 
-export function AppShell({
-  eyebrow,
-  title,
-  actions,
-  children,
-}: {
-  eyebrow: string;
-  title: string;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const user = useAuthStore((state) => state.user);
-  const logout = useAuthStore((state) => state.logout);
+const routes: {to:string; label:string; short:string; icon:LucideIcon}[] = [
+  {to:"/",label:"Overview",short:"Home",icon:LayoutDashboard},
+  {to:"/history",label:"Transactions",short:"Expenses",icon:History},
+  {to:"/income",label:"Income",short:"Income",icon:TrendingUp},
+  {to:"/analytics",label:"Analytics",short:"Analytics",icon:BarChart3},
+  {to:"/categories",label:"Categories",short:"Categories",icon:FolderKanban},
+  {to:"/settings",label:"Settings",short:"Settings",icon:Settings},
+];
 
-  async function handleLogout() {
-    await logout();
-    toast.success("Signed out");
-  }
-
+export function AppShell({eyebrow,title,actions,children}:{eyebrow:string;title:string;actions?:ReactNode;children:ReactNode}) {
+  const user=useAuthStore(s=>s.user),logout=useAuthStore(s=>s.logout);
+  const location=useLocation(),moreActive=routes.slice(4).some(r=>location.pathname===r.to);
+  async function handleLogout(){try{await logout();toast.success("Signed out");}catch{toast.error("Unable to sign out. Try again.");}}
   return (
-    <div className="min-h-[100svh] bg-background text-foreground">
-      <DesktopSidebar />
-      <MobileSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={handleLogout} />
-
-      <div className="relative z-10 lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 backdrop-blur-2xl">
-          <div className="flex min-h-16 items-center justify-between gap-3 px-3 py-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-card/70 text-muted-foreground lg:hidden"
-                aria-label="Open navigation"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{eyebrow}</p>
-                <h1 className="truncate font-display text-base font-bold tracking-normal sm:text-xl">{title}</h1>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {actions}
-              <div className="hidden sm:block">
-                <ThemeToggle />
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground shadow-glow-primary" aria-label="Open profile menu">
-                    {(user?.name || user?.email || "E").slice(0, 1).toUpperCase()}
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuLabel>
-                    <span className="block truncate">{user?.name || "ExpenseMania"}</span>
-                    <span className="block truncate text-xs font-normal text-muted-foreground">{user?.email}</span>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/settings" className="cursor-pointer">
-                      <Settings className="mr-2 h-4 w-4" /> Settings
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleLogout} className="cursor-pointer">
-                    <LogOut className="mr-2 h-4 w-4" /> Logout
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+    <div className="finance-shell min-h-[100svh] bg-background text-foreground">
+      <a href="#page-content" className="sr-only focus:not-sr-only focus:fixed focus:z-[100] focus:top-2 focus:left-2 focus:bg-card focus:p-3">Skip to content</a>
+      <aside className="finance-sidebar hidden lg:flex" aria-label="Main navigation">
+        <Link to="/" className="finance-brand">
+          <span className="finance-mark"><Wallet aria-hidden="true" size={22} strokeWidth={1.9}/></span>
+          <div><span className="finance-brand-name">ExpenseMania<span>.</span></span><small>PERSONAL FINANCE</small></div>
+        </Link>
+        <p className="finance-nav-label">WORKSPACE</p>
+        <nav aria-label="Workspace" className="finance-nav">
+          {routes.slice(0,5).map(({to,label,icon:Icon})=><NavLink end={to==="/"} to={to} key={to} className={({isActive})=>isActive?"finance-nav-link is-active":"finance-nav-link"}><Icon size={18} aria-hidden="true"/><span>{label}</span></NavLink>)}
+          {routes.slice(5).map(({to,label,icon:Icon})=><NavLink end to={to} key={to} className={({isActive})=>isActive?"finance-nav-link is-active":"finance-nav-link"}><Icon size={18} aria-hidden="true"/><span>{label}</span></NavLink>)}
+        </nav>
+        <div className="mt-auto finance-sidebar-foot"><span>Know where your money goes.</span><small>Private workspace · {user?.currencyPreference||"INR"}</small></div>
+      </aside>
+      <div className="finance-workspace">
+        <header className="finance-topbar">
+          <div className="min-w-0"><p className="finance-eyebrow">{eyebrow}</p><h1 className="finance-page-title">{title}</h1></div>
+          <div className="finance-top-actions">{actions}<ThemeToggle className="finance-theme"/>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><button type="button" className="finance-avatar" aria-label="Open profile menu"><ProfileAvatar user={user} className="h-full w-full rounded-[7px] text-sm"/></button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-w-[min(90vw,16rem)] w-56">
+                <DropdownMenuLabel><span className="block truncate">{user?.name||"ExpenseMania"}</span><span className="block truncate text-xs font-normal text-muted-foreground">{user?.email}</span></DropdownMenuLabel>
+                <DropdownMenuSeparator/><DropdownMenuItem asChild><Link to="/settings"><Settings className="mr-2 h-4 w-4"/> Settings</Link></DropdownMenuItem>
+                <DropdownMenuItem onClick={handleLogout}><LogOut className="mr-2 h-4 w-4"/> Sign out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
-
-        <main className="px-3 py-4 sm:px-6 sm:py-6 lg:px-8">{children}</main>
+        <main id="page-content" tabIndex={-1} className="finance-main">{children}</main>
       </div>
-    </div>
-  );
-}
-
-function DesktopSidebar() {
-  return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 overflow-y-auto border-r border-border/60 bg-background/75 px-4 py-5 backdrop-blur-2xl lg:block">
-      <SidebarContent onLogout={undefined} />
-    </aside>
-  );
-}
-
-function MobileSidebar({ open, onClose, onLogout }: { open: boolean; onClose: () => void; onLogout: () => void }) {
-  return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <motion.button
-            type="button"
-            aria-label="Close navigation"
-            className="absolute inset-0 bg-background/70 backdrop-blur-md"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-          />
-          <motion.aside
-            initial={{ x: -320 }}
-            animate={{ x: 0 }}
-            exit={{ x: -320 }}
-            transition={{ type: "spring", stiffness: 320, damping: 34 }}
-            className="relative h-full w-[min(20rem,88vw)] overflow-y-auto border-r border-border bg-background p-4 shadow-elegant"
-          >
-            <button
-              type="button"
-              onClick={onClose}
-              className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-xl border border-border bg-card/70"
-              aria-label="Close navigation"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <SidebarContent onLogout={onLogout} />
-          </motion.aside>
-        </div>
-      )}
-    </AnimatePresence>
-  );
-}
-
-function SidebarContent({ onLogout }: { onLogout?: () => void }) {
-  const itemClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-semibold transition ${
-      isActive ? "bg-primary text-primary-foreground shadow-glow-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-    }`;
-
-  return (
-    <div className="flex h-full flex-col">
-      <Link to="/" className="mb-8 flex min-w-0 items-center gap-3">
-        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-primary text-primary-foreground shadow-glow-primary">
-          <Wallet className="h-6 w-6" />
-        </div>
-        <div className="min-w-0">
-          <p className="truncate font-display text-xl font-bold tracking-normal">ExpenseMania</p>
-          <p className="text-xs text-muted-foreground">Personal finance desk</p>
-        </div>
-      </Link>
-      <nav className="space-y-2">
-        <NavLink to="/" className={itemClass}>
-          <LayoutDashboard className="h-5 w-5" /> Dashboard
-        </NavLink>
-        <NavLink to="/income" className={itemClass}>
-          <TrendingUp className="h-5 w-5" /> Income
-        </NavLink>
-        <NavLink to="/history" className={itemClass}>
-          <History className="h-5 w-5" /> History
-        </NavLink>
-        <NavLink to="/analytics" className={itemClass}>
-          <BarChart3 className="h-5 w-5" /> Analytics
-        </NavLink>
-        <NavLink to="/categories" className={itemClass}>
-          <FolderKanban className="h-5 w-5" /> Categories
-        </NavLink>
-        <NavLink to="/settings" className={itemClass}>
-          <Settings className="h-5 w-5" /> Settings
-        </NavLink>
+      <nav className="finance-mobile-nav lg:hidden" aria-label="Mobile navigation">
+        {routes.slice(0,4).map(({to,short,icon:Icon})=><NavLink end={to==="/"} to={to} key={to} className={({isActive})=>isActive?"finance-tab is-active":"finance-tab"}><Icon size={20} aria-hidden="true"/><span>{short}</span></NavLink>)}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><button type="button" className={moreActive?"finance-tab is-active":"finance-tab"} aria-label="More navigation"><MoreHorizontal size={21} aria-hidden="true"/><span>More</span></button></DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" sideOffset={9} className="w-48">
+            {routes.slice(4).map(({to,label,icon:Icon})=><DropdownMenuItem key={to} asChild><Link to={to}><Icon size={17} className="mr-2"/> {label}</Link></DropdownMenuItem>)}
+            <DropdownMenuSeparator/><DropdownMenuItem onClick={handleLogout}><LogOut size={17} className="mr-2"/> Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </nav>
-      <div className="mt-auto space-y-3 pt-8">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/60 p-3">
-          <span className="text-sm font-semibold text-muted-foreground">Theme</span>
-          <ThemeToggle label="Toggle sidebar theme" />
-        </div>
-        {onLogout && (
-          <button
-            type="button"
-            onClick={onLogout}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card/60 px-3 py-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
-          >
-            <LogOut className="h-5 w-5" /> Logout
-          </button>
-        )}
-      </div>
     </div>
   );
 }
