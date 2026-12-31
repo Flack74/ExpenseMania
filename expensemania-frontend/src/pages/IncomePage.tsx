@@ -94,27 +94,16 @@ export default function IncomePage() {
   const money=(v:number|undefined)=>v===undefined?"—":formatCurrency(v,currency);
 
   return (
-    <AppShell
-      eyebrow="Income"
-      title="Income & refunds"
-      actions={
-        <button
-          type="button"
-          onClick={openCreate}
-          className="finance-btn primary"
-        >
-          <Plus className="h-4 w-4" /> Add income
-        </button>
-      }
-    >
-      <div className="space-y-5 sm:space-y-6">
-        <section className="grid gap-3 min-[560px]:grid-cols-2 xl:grid-cols-3">
+    <AppShell eyebrow="Income" title="Income & refunds">
+      <div className="space-y-4">
+        <div className="overview-intro"><div><h2>Track what comes in.</h2><p>Keep earnings, refunds and reimbursements separate.</p></div><button type="button" onClick={openCreate} className="finance-btn primary"><Plus size={18}/> Add income</button></div>
+        <section className="income-kpis">
           <Kpi icon={TrendingUp} label="Income this month" value={money(a?.incomeTotal)} detail="Earnings" />
           <Kpi icon={DollarSign} label="Refunds & repayments" value={money(a?.refundTotal)} detail="Reduces expenses" />
           <Kpi icon={Wallet} label="Net savings" value={money(a?.netSavings)} detail="Income minus expenses" />
         </section>
 
-        <section className="glass-card rounded-[1.35rem] p-4 sm:rounded-[1.75rem] sm:p-6">
+        <section className="finance-panel">
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Income records</p>
@@ -215,13 +204,10 @@ export default function IncomePage() {
 
 function Kpi({ icon: Icon, label, value, detail }: { icon: LucideIcon; label: string; value: string; detail: string }) {
   return (
-    <div className="glass-card min-w-0 rounded-[1.35rem] p-4 sm:rounded-[1.5rem] sm:p-5">
-      <div className="mb-4 grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-primary">
-        <Icon className="h-5 w-5" />
-      </div>
-      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{label}</p>
-      <p className="mt-2 break-words font-display text-[clamp(1.25rem,5vw,1.5rem)] font-bold leading-tight tracking-normal">{value}</p>
-      <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
+    <div className="finance-kpi">
+      <div className="finance-kpi-label"><Icon size={17}/>{label}</div>
+      <strong className="finance-kpi-value">{value}</strong>
+      <p className="finance-kpi-detail">{detail}</p>
     </div>
   );
 }

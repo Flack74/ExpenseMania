@@ -6,33 +6,22 @@ import { useThemeStore } from "@/stores/theme";
 export function ThemeToggle({ label = "Toggle theme", className }: { label?: string; className?: string }) {
   const { resolvedTheme, toggleTheme, syncSystemTheme } = useThemeStore();
   const isDark = resolvedTheme === "dark";
-
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => syncSystemTheme();
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, [syncSystemTheme]);
-
   return (
     <button
       type="button"
       aria-label={label}
+      title={isDark?"Switch to light theme":"Switch to dark theme"}
+      aria-pressed={isDark}
       onClick={toggleTheme}
-      className={cn(
-        "relative inline-flex h-10 w-[4.75rem] shrink-0 items-center rounded-full border border-border bg-card/70 p-1 shadow-sm transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        className,
-      )}
+      className={cn("inline-grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring transition-colors", className)}
     >
-      <span className="sr-only">{label}</span>
-      <Sun className="absolute left-2.5 h-4 w-4 text-primary" aria-hidden="true" />
-      <Moon className="absolute right-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-      <span
-        className="relative z-10 grid h-8 w-8 place-items-center rounded-full bg-primary text-primary-foreground shadow-glow-primary motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
-        style={{ transform: isDark ? "translateX(34px)" : "translateX(0)" }}
-      >
-        {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-      </span>
+      {isDark ? <Sun size={19} aria-hidden="true"/> : <Moon size={19} aria-hidden="true"/>}
     </button>
   );
 }

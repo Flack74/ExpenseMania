@@ -63,7 +63,7 @@ export default function AnalyticsPage(){
   const merchants=(data?.merchantBreakdown||[]).filter(x=>x.merchant&&Number.isFinite(x.total)).sort((a,b)=>b.total-a.total);
   return <AppShell eyebrow="REPORTS" title="Analytics">
     <div className="space-y-5">
-      <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <section className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div><p className="finance-eyebrow">YOUR FINANCIAL PICTURE</p><h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Money in, money out.</h2><p className="mt-1 text-sm text-muted-foreground">See how your recorded income, spending and savings change over time.</p></div>
         <div className="flex flex-wrap gap-2">
           <div className="inline-flex rounded-lg border border-border bg-card p-1" aria-label="Report period">
@@ -78,7 +78,7 @@ export default function AnalyticsPage(){
       </section>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span className="rounded-full bg-accent px-3 py-1.5 font-semibold text-accent-foreground">{title}</span><span>Currency: {currency}</span><span aria-hidden="true">·</span><span>{timezone}</span>{!complete&&<span className="rounded-full bg-muted px-3 py-1">Current period · in progress</span>}</div>
       {summary.isError?<div role="alert" className="finance-error flex flex-wrap items-center justify-between gap-3"><span>Could not load this period. No totals have been estimated.</span><button className="finance-btn" onClick={()=>void summary.refetch()}>Retry</button></div>:summary.isLoading||!data?<Loading/>:<>
-        <section aria-label="Period totals" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <section aria-label="Period totals" className="overview-kpis">
           <Kpi label="Net expenses" value={money(data.expenseTotal)} detail={data.refundTotal?money(data.refundTotal)+" in refunds deducted":data.expenseCount+" purchase records"} icon={<ArrowUpRight size={17}/>} className="finance-expense"/>
           <Kpi label="Income" value={money(data.incomeTotal)} detail={data.incomeCount+" income records"} icon={<ArrowDownLeft size={17}/>} className="finance-income"/>
           <Kpi label="Net savings" value={money(data.netSavings)} detail="Income minus net expenses" icon={<PiggyBank size={17}/>} className={data.netSavings<0?"finance-expense":"finance-income"}/>

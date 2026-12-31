@@ -20,14 +20,8 @@ export default defineConfig({
   build: {
     sourcemap: false,
     chunkSizeWarningLimit: 900,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ["react", "react-dom", "react-router-dom"],
-          charts: ["recharts"],
-          query: ["@tanstack/react-query", "axios", "zustand"],
-        },
-      },
-    },
+    // Let Rollup follow the lazy route graph. Explicit transitive chart chunks
+    // pulled Recharts into the initial entrypoint even when Analytics was closed.
+
   },
 });

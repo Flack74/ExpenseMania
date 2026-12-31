@@ -39,7 +39,7 @@ export function BudgetList({
   });
 
   return (
-    <section className="animate-fade-up" style={{ animationDelay: "150ms" }}>
+    <section className="finance-budget-list">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Target className="h-4 w-4 text-primary" />
@@ -55,16 +55,16 @@ export function BudgetList({
       </div>
 
       {progress.length === 0 ? (
-        <div className="glass-card flex flex-col items-center gap-2 rounded-[1.35rem] p-5 text-center sm:rounded-3xl sm:p-8">
-          <div className="text-4xl">🎯</div>
+        <div className="finance-empty flex flex-col items-start gap-2 text-left">
+          
           <p className="font-medium">No budgets for this month</p>
           <p className="text-sm text-muted-foreground">Create a budget to track spending against limits.</p>
-          <button onClick={onAdd} className="mt-2 rounded-xl bg-gradient-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+          <button onClick={onAdd} className="finance-btn primary mt-1">
             Create your first budget
           </button>
         </div>
       ) : (
-        <div className="grid gap-2 min-[680px]:grid-cols-2">
+        <div className="finance-budget-rows">
           {progress.map((p) => {
             const isTotal = p.budget.category === TOTAL_CATEGORY;
             const cat = isTotal
@@ -80,7 +80,7 @@ export function BudgetList({
             return (
               <div
                 key={p.budget.id}
-                className={`glass-card group relative overflow-hidden rounded-2xl p-3 transition-all hover:border-primary/40 sm:p-4 ${
+                className={`finance-budget-row group relative overflow-hidden ${
                   p.status === "over" ? "border-destructive/40" : ""
                 }`}
               >

@@ -19,7 +19,9 @@ type AuthResponse = {
   accessTokenExpiresAt?: string;
 };
 
-const API_ORIGIN = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:8080" : "")).replace(/\/$/, "");
+// Production hosts serve the API on the same origin (Render directly, Vercel through a rewrite).
+// Keep the development override without letting stale Vercel variables route production elsewhere.
+const API_ORIGIN = (import.meta.env.DEV ? (import.meta.env.VITE_API_URL || "http://localhost:8080") : "").replace(/\/$/, "");
 const API_PREFIX = "/api/v1";
 
 const client = axios.create({
